@@ -1,3 +1,5 @@
+<!-- Throwaway automation test marker; safe to close without merging. -->
+
 <div align="center">
     <br>
     <a href="https://github.com/sissbruecker/linkding">
