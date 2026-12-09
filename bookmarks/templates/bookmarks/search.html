@@ -1,5 +1,6 @@
 {% load static shared %}
-<div class="search-container">
+<ld-form class="search-container{% if show_scope %} has-scope{% endif %}"
+         data-form-reset>
   <form id="search" action="" method="get" role="search">
     <ld-search-autocomplete input-name="q"
                             input-placeholder="Search for words or #tags"
@@ -10,6 +11,12 @@
                             shared="{{ search.shared }}"
                             unread="{{ search.unread }}">
     </ld-search-autocomplete>
+    {% if show_scope %}
+      <div class="search-scope">
+        <label for="search-scope" class="form-label">Search scope</label>
+        {% formfield search_form.scope id="search-scope" aria_describedby="search-scope-help" data_submit_on_change="" %}
+      </div>
+    {% endif %}
     <input type="submit" value="Search" class="d-none">
     {% for hidden_field in search_form.hidden_fields %}{{ hidden_field }}{% endfor %}
   </form>
@@ -75,4 +82,7 @@
       </form>
     </div>
   </ld-dropdown>
-</div>
+  {% if show_scope %}
+    <p id="search-scope-help" class="search-scope-help">Search stays in this section and keeps search filters.</p>
+  {% endif %}
+</ld-form>

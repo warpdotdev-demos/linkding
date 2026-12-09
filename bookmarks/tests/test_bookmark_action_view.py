@@ -46,6 +46,63 @@ class BookmarkActionViewTestCase(
 
         self.assertTrue(bookmark.is_archived)
 
+    def test_bulk_select_across_and_turbo_refresh_respect_search_scope(self):
+        bundle = self.setup_bundle(search="bundle")
+        other_user = self.setup_user(enable_sharing=True)
+        for section, archived in (("index", False), ("archived", True)):
+            inside = self.setup_bookmark(title="python bundle", is_archived=archived)
+            outside_tag = self.setup_tag()
+            outside = self.setup_bookmark(
+                title="python elsewhere", is_archived=archived, tags=[outside_tag]
+            )
+            excluded = [
+                self.setup_bookmark(title="unrelated", is_archived=archived),
+                self.setup_bookmark(
+                    title="python wrong section", is_archived=not archived
+                ),
+                self.setup_bookmark(
+                    title="python shared",
+                    is_archived=archived,
+                    shared=True,
+                    user=other_user,
+                ),
+            ]
+            for scope, expected in (("bundle", [inside]), ("all", [inside, outside])):
+                response = self.client.post(
+                    reverse(f"linkding:bookmarks.{section}.action")
+                    + f"?q=python&bundle={bundle.id}&scope={scope}",
+                    {
+                        "bulk_execute": "",
+                        "bulk_action": "bulk_unread",
+                        "bulk_select_across": "on",
+                    },
+                    headers={"Accept": "text/vnd.turbo-stream.html"},
+                )
+                self.assertEqual(response.status_code, 200)
+                for bookmark in [inside, outside, *excluded]:
+                    bookmark.refresh_from_db()
+                    self.assertEqual(bookmark.unread, bookmark in expected)
+                soup = self.make_soup(response.content.decode())
+                self.assertCountEqual(
+                    [
+                        int(item["data-bookmark-id"])
+                        for item in soup.select("[data-bookmark-id]")
+                    ],
+                    [bookmark.id for bookmark in expected],
+                )
+                self.assertEqual(
+                    any(
+                        outside_tag.name in link["href"]
+                        for link in soup.select(
+                            'turbo-stream[target="tag-cloud-container"] a[href]'
+                        )
+                    ),
+                    scope == "all",
+                )
+            Bookmark.objects.filter(
+                pk__in=[bookmark.pk for bookmark in [inside, outside, *excluded]]
+            ).delete()
+
     def test_can_only_archive_own_bookmarks(self):
         other_user = User.objects.create_user(
             "otheruser", "otheruser@example.com", "password123"

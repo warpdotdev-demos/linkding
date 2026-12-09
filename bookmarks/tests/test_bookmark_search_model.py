@@ -11,6 +11,44 @@ class MockRequest:
 
 
 class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
+    def test_scope_requires_opt_in_owned_bundle_and_nonempty_query(self):
+        bundle = self.setup_bundle()
+        foreign_bundle = self.setup_bundle(user=self.setup_user())
+        request = MockRequest(self.user)
+        for bundle_id, query, scope, allowed, expected in [
+            (bundle.id, "python", "all", True, "all"),
+            (bundle.id, "#python", "all", True, "all"),
+            (bundle.id, "python", "all", False, "bundle"),
+            (bundle.id, "python", None, True, "bundle"),
+            (bundle.id, "python", "unknown", True, "bundle"),
+            (bundle.id, "", "all", True, "bundle"),
+            (bundle.id, " \t ", "all", True, "bundle"),
+            (None, "python", "all", True, "bundle"),
+            (foreign_bundle.id, "python", "all", True, "bundle"),
+            (99999, "python", "all", True, "bundle"),
+        ]:
+            with self.subTest(
+                bundle=bundle_id, query=query, scope=scope, allowed=allowed
+            ):
+                params = QueryDict(mutable=True)
+                params.update({"q": query})
+                if bundle_id:
+                    params["bundle"] = bundle_id
+                if scope:
+                    params["scope"] = scope
+                search = BookmarkSearch.from_request(
+                    request, params, allow_scope=allowed
+                )
+                self.assertEqual(search.scope, expected)
+                self.assertEqual("scope" in search.query_params, expected == "all")
+                self.assertNotIn("scope", search.preferences_dict)
+                round_trip = QueryDict(mutable=True)
+                round_trip.update(search.query_params)
+                restored = BookmarkSearch.from_request(
+                    request, round_trip, allow_scope=allowed
+                )
+                self.assertEqual(restored.query_params, search.query_params)
+
     def test_from_request(self):
         # no params
         query_dict = QueryDict()

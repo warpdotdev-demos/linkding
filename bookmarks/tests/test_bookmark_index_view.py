@@ -64,6 +64,182 @@ class BookmarkIndexViewTestCase(
         self.assertVisibleBookmarks(response, visible_bookmarks)
         self.assertInvisibleBookmarks(response, invisible_bookmarks)
 
+    def test_scope_control_and_empty_search_reset(self):
+        bundle = self.setup_bundle(search="bundle")
+        foreign = self.setup_bundle(user=self.setup_user())
+        self.setup_bookmark(title="bundle")
+        for section in ("index", "archived"):
+            url = reverse(f"linkding:bookmarks.{section}")
+            for bundle_id in (None, foreign.id, 99999, bundle.id):
+                response = self.client.get(
+                    url, {"bundle": bundle_id or "", "q": "python", "scope": "all"}
+                )
+                soup = self.make_soup(response.content.decode())
+                controls = soup.select("form#search [name=scope]")
+                self.assertEqual(len(controls), int(bundle_id == bundle.id))
+                if controls:
+                    self.assertEqual(controls[0].name, "select")
+                    self.assertEqual(
+                        soup.select_one('label[for="search-scope"]').text,
+                        "Search scope",
+                    )
+                    self.assertEqual(
+                        controls[0].select_one("option[selected]")["value"], "all"
+                    )
+                    self.assertTrue(controls[0].has_attr("data-submit-on-change"))
+                    self.assertIsNone(soup.select_one("#search [name=page]"))
+                    self.assertIsNone(soup.select_one("#search [name=details]"))
+
+            for query in ("", " \t "):
+                response = self.client.get(
+                    url, {"bundle": bundle.id, "q": query, "scope": "all"}
+                )
+                search = response.context["bookmark_list"].search
+                self.assertEqual(search.scope, "bundle")
+                self.assertNotIn("scope=", response.context["bookmark_list"].action_url)
+
+    def test_scope_survives_preferences_without_becoming_a_default(self):
+        bundle = self.setup_bundle()
+        for section in ("index", "archived"):
+            url = reverse(f"linkding:bookmarks.{section}")
+            for action in ("apply", "save"):
+                with self.subTest(section=section, action=action):
+                    response = self.client.post(
+                        url,
+                        {
+                            "bundle": bundle.id,
+                            "q": "python #tag",
+                            "scope": "all",
+                            "sort": "title_asc",
+                            "unread": "yes",
+                            "page": 2,
+                            "details": 1,
+                            action: "",
+                        },
+                    )
+                    params = urllib.parse.parse_qs(
+                        urllib.parse.urlsplit(response.url).query
+                    )
+                    self.assertEqual(params["scope"], ["all"])
+                    self.assertEqual(params["bundle"], [str(bundle.id)])
+                    self.assertEqual(params["q"], ["python #tag"])
+                    self.assertNotIn("page", params)
+                    self.assertNotIn("details", params)
+                    self.user.profile.refresh_from_db()
+                    self.assertNotIn("scope", self.user.profile.search_preferences)
+
+    def test_scope_navigation_and_tag_urls(self):
+        tag = self.setup_tag(name="python")
+        bookmarks = [
+            self.setup_bookmark(title="python outside", tags=[tag]),
+            self.setup_bookmark(title="python other", tags=[tag]),
+        ]
+        bundle = self.setup_bundle(search="bundle")
+        self.user.profile.items_per_page = 1
+        self.user.profile.save()
+        for legacy in (False, True):
+            self.user.profile.legacy_search = legacy
+            self.user.profile.save()
+            for section in ("index", "archived"):
+                for bookmark in bookmarks:
+                    bookmark.is_archived = section == "archived"
+                    bookmark.save()
+                url = reverse(f"linkding:bookmarks.{section}")
+                params = {"q": "python", "bundle": bundle.id, "scope": "all"}
+                response = self.client.get(url, params)
+                soup = self.make_soup(response.content.decode())
+                bookmark_list = response.context["bookmark_list"]
+                self.assertEqual(bookmark_list.bookmarks_total, 2)
+                urls = [
+                    bookmark_list.return_url,
+                    bookmark_list.action_url,
+                    bookmark_list.items[0].details_url,
+                    "?" + bookmark_list.items[0].tags[0].query_string,
+                ]
+                urls.extend(
+                    a["href"] for a in soup.select('.pagination a:not([href="#"])')
+                )
+                edit = soup.find("a", string="Edit")["href"]
+                urls.append(
+                    urllib.parse.parse_qs(urllib.parse.urlsplit(edit).query)[
+                        "return_url"
+                    ][0]
+                )
+                for state_url in urls:
+                    state = urllib.parse.parse_qs(
+                        urllib.parse.urlsplit(state_url).query
+                    )
+                    self.assertEqual(state["scope"], ["all"])
+                    self.assertEqual(state["bundle"], [str(bundle.id)])
+                detail_response = self.client.get(bookmark_list.items[0].details_url)
+                details = detail_response.context["details"]
+                for state_url in (
+                    details.close_url,
+                    details.edit_return_url,
+                    details.action_url,
+                    details.delete_url,
+                ):
+                    self.assertIn("scope=all", state_url)
+                    self.assertIn(f"bundle={bundle.id}", state_url)
+
+                for query, expected_scope in (
+                    ("#python", None),
+                    ("python #python", ["all"]),
+                ):
+                    response = self.client.get(url, {**params, "q": query})
+                    tag_url = (
+                        response.context["tag_cloud"].selected_tags[0].query_string
+                    )
+                    state = urllib.parse.parse_qs(tag_url)
+                    self.assertEqual(state.get("scope"), expected_scope)
+                    self.assertEqual(state["bundle"], [str(bundle.id)])
+                for link in soup.select(".bundle-menu-item a"):
+                    self.assertEqual(link["href"], f"?bundle={bundle.id}")
+                    fresh = self.client.get(url + link["href"])
+                    self.assertEqual(
+                        fresh.context["bookmark_list"].search.scope, "bundle"
+                    )
+
+    def test_all_scope_preserves_invalid_query_and_empty_results_behavior(self):
+        bundle = self.setup_bundle()
+        for query, valid in (("(", False), ("no matches", True)):
+            response = self.client.get(
+                reverse("linkding:bookmarks.index"),
+                {"bundle": bundle.id, "q": query, "scope": "all"},
+            )
+            bookmark_list = response.context["bookmark_list"]
+            self.assertEqual(bookmark_list.query_is_valid, valid)
+            self.assertTrue(bookmark_list.is_empty)
+            self.assertEqual(bookmark_list.search.scope, "all")
+
+    def test_all_scope_keeps_bundle_context_and_section(self):
+        inside_tag = self.setup_tag(name="inside")
+        outside_tag = self.setup_tag(name="outside")
+        inside = self.setup_bookmark(title="python bundle", tags=[inside_tag])
+        outside = self.setup_bookmark(title="python elsewhere", tags=[outside_tag])
+        self.setup_bookmark(title="python archived", is_archived=True)
+        other_user = self.setup_user(enable_sharing=True)
+        self.setup_bookmark(title="python private", user=other_user)
+        self.setup_bookmark(title="python shared", user=other_user, shared=True)
+        bundle = self.setup_bundle(search="bundle")
+        url = reverse("linkding:bookmarks.index")
+
+        for scope, expected, tags in [
+            ("bundle", [inside], [inside_tag]),
+            ("all", [outside, inside], [inside_tag, outside_tag]),
+        ]:
+            with self.subTest(scope=scope):
+                response = self.client.get(
+                    url, {"bundle": bundle.id, "q": "python", "scope": scope}
+                )
+                bookmark_list = response.context["bookmark_list"]
+                self.assertEqual(
+                    [item.id for item in bookmark_list.items],
+                    [bookmark.id for bookmark in expected],
+                )
+                self.assertCountEqual(response.context["tag_cloud"].tags, tags)
+                self.assertEqual(response.context["bundles"].selected_bundle, bundle)
+
     def test_should_list_bookmarks_matching_query(self):
         visible_bookmarks = self.setup_numbered_bookmarks(3, prefix="foo")
         invisible_bookmarks = self.setup_numbered_bookmarks(3, prefix="bar")

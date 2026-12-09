@@ -6,6 +6,19 @@ from bookmarks.tests.helpers import BookmarkFactoryMixin
 
 
 class BookmarkSearchFormTest(TestCase, BookmarkFactoryMixin):
+    def test_scope_is_editable_only_in_search_form(self):
+        bundle = self.setup_bundle()
+        search = BookmarkSearch(q="python", bundle=bundle, scope="all")
+        form = BookmarkSearchForm(search, editable_fields=["q", "scope"])
+        self.assertEqual(form["scope"].initial, "all")
+        self.assertNotIn(form["scope"], form.hidden_fields())
+        self.assertIn(form["bundle"], form.hidden_fields())
+
+        preferences_form = BookmarkSearchForm(search, editable_fields=["sort"])
+        self.assertIn(preferences_form["scope"], preferences_form.hidden_fields())
+        self.assertEqual(preferences_form["scope"].initial, "all")
+        self.assertNotIn("scope", search.preferences)
+
     def test_initial_values(self):
         # no params
         search = BookmarkSearch()

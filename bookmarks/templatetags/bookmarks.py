@@ -10,7 +10,9 @@ register = template.Library()
     "bookmarks/search.html", name="bookmark_search", takes_context=True
 )
 def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
-    search_form = BookmarkSearchForm(search, editable_fields=["q"])
+    show_scope = search.bundle is not None and mode in ("", "archived")
+    editable_fields = ["q", "scope"] if show_scope else ["q"]
+    search_form = BookmarkSearchForm(search, editable_fields=editable_fields)
 
     if mode == "shared":
         preferences_form = BookmarkSearchForm(search, editable_fields=["sort"])
@@ -25,4 +27,5 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
         "search_form": search_form,
         "preferences_form": preferences_form,
         "mode": mode,
+        "show_scope": show_scope,
     }

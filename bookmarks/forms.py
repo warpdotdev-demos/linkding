@@ -266,6 +266,14 @@ class BookmarkSearchForm(forms.Form):
     q = forms.CharField()
     user = forms.ChoiceField(required=False, widget=FormSelect)
     bundle = forms.CharField(required=False)
+    scope = forms.ChoiceField(
+        choices=[
+            (BookmarkSearch.SCOPE_BUNDLE, "This bundle"),
+            (BookmarkSearch.SCOPE_ALL, "All bookmarks"),
+        ],
+        required=False,
+        widget=FormSelect,
+    )
     sort = forms.ChoiceField(choices=SORT_CHOICES, widget=FormSelect)
     shared = forms.ChoiceField(choices=FILTER_SHARED_CHOICES, widget=forms.RadioSelect)
     unread = forms.ChoiceField(choices=FILTER_UNREAD_CHOICES, widget=forms.RadioSelect)
