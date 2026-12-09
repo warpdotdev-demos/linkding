@@ -1,5 +1,5 @@
 {% load static shared %}
-<div class="search-container">
+<div class="search-container{% if search.bundle and not mode %} has-search-all{% endif %}">
   <form id="search" action="" method="get" role="search">
     <ld-search-autocomplete input-name="q"
                             input-placeholder="Search for words or #tags"
@@ -11,6 +11,9 @@
                             unread="{{ search.unread }}">
     </ld-search-autocomplete>
     <input type="submit" value="Search" class="d-none">
+    {% if search.bundle and not mode %}
+      <button type="submit" name="search_all" value="1" class="btn">Search all bookmarks</button>
+    {% endif %}
     {% for hidden_field in search_form.hidden_fields %}{{ hidden_field }}{% endfor %}
   </form>
   <ld-dropdown class="search-options dropdown dropdown-right">
