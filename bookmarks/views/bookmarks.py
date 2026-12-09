@@ -44,6 +44,16 @@ def index(request: HttpRequest):
     if request.method == "POST":
         return search_action(request)
 
+    if request.GET.get("search_all") == "1":
+        params = request.GET.copy()
+        params.pop("bundle", None)
+        search = BookmarkSearch.from_request(
+            request, params, request.user_profile.search_preferences
+        )
+        query_string = urllib.parse.urlencode(search.query_params)
+        url = reverse("linkding:bookmarks.index")
+        return HttpResponseRedirect(url + "?" + query_string if query_string else url)
+
     search = BookmarkSearch.from_request(
         request, request.GET, request.user_profile.search_preferences
     )

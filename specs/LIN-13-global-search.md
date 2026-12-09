@@ -14,8 +14,9 @@ Work item: [LIN-13](https://warp-se-demo.atlassian.net/browse/LIN-13).
 - Interview aligned: the requester accepted all five recommendations with
   “I agreed with your recommendations. Go ahead with the spec” in Teams
   message `1796795803998` on 2026-12-09.
-- Those answers authorize drafting, not implementation. Approval of this
-  committed spec is **pending**. Do not implement until the requester approves it.
+- Committed-spec approval: pkillianjackson approved commit
+  `453fd26da00ba8083fcfcd25e713e39ef2c3a434` with “Spec LGTM” on 2026-12-09.
+  [Approval review](https://github.com/warpdotdev-demos/linkding/pull/56#pullrequestreview-6254967143).
 
 ## Product behavior
 
@@ -94,7 +95,7 @@ Work item: [LIN-13](https://warp-se-demo.atlassian.net/browse/LIN-13).
 
 ## Validation criteria
 
-Required after spec approval; this spec-only PR does not verify future behavior.
+Required for implementation of the approved spec.
 
 - Extend `bookmarks/tests/test_bookmark_index_view.py` and
   `bookmarks/tests/test_bookmark_search_form.py`; run `make test`, which also
