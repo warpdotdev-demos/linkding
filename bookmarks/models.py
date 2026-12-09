@@ -235,10 +235,13 @@ class BookmarkSearch:
     FILTER_UNREAD_YES = "yes"
     FILTER_UNREAD_NO = "no"
 
+    SCOPE_BUNDLE = "bundle"
+    SCOPE_ALL = "all"
     params = [
         "q",
         "user",
         "bundle",
+        "scope",
         "sort",
         "shared",
         "unread",
@@ -250,6 +253,7 @@ class BookmarkSearch:
         "q": "",
         "user": "",
         "bundle": None,
+        "scope": SCOPE_BUNDLE,
         "sort": SORT_ADDED_DESC,
         "shared": FILTER_SHARED_OFF,
         "unread": FILTER_UNREAD_OFF,
@@ -269,6 +273,7 @@ class BookmarkSearch:
         added_since: str = None,
         preferences: dict = None,
         request: any = None,
+        scope: str = None,
     ):
         if not preferences:
             preferences = {}
@@ -278,6 +283,11 @@ class BookmarkSearch:
         self.q = q or self.defaults["q"]
         self.user = user or self.defaults["user"]
         self.bundle = bundle or self.defaults["bundle"]
+        self.scope = (
+            self.SCOPE_ALL
+            if scope == self.SCOPE_ALL and self.bundle and self.q.strip()
+            else self.SCOPE_BUNDLE
+        )
         self.sort = sort or self.defaults["sort"]
         self.shared = shared or self.defaults["shared"]
         self.unread = unread or self.defaults["unread"]
@@ -326,9 +336,17 @@ class BookmarkSearch:
         }
 
     @staticmethod
-    def from_request(request: any, query_dict: QueryDict, preferences: dict = None):
+    def from_request(
+        request: any,
+        query_dict: QueryDict,
+        preferences: dict = None,
+        *,
+        allow_scope: bool = False,
+    ):
         initial_values = {}
         for param in BookmarkSearch.params:
+            if param == "scope" and not allow_scope:
+                continue
             value = query_dict.get(param)
             if value:
                 if param == "bundle":

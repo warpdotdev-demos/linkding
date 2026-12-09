@@ -1310,6 +1310,72 @@ class QueriesBasicTestCase(TestCase, BookmarkFactoryMixin):
         )
         self.assertQueryResult(query, [matching_bookmarks])
 
+    def test_all_scope_bypasses_each_bundle_constraint(self):
+        tag = self.setup_tag(name="bundle-tag")
+        first = self.setup_bookmark(
+            title="python bundle", tags=[tag], unread=True, shared=True
+        )
+        second = self.setup_bookmark(title="python elsewhere")
+        constraints = [
+            ({"search": "bundle"}, [first]),
+            ({"any_tags": tag.name}, [first]),
+            ({"all_tags": tag.name}, [first]),
+            ({"excluded_tags": tag.name}, [second]),
+            ({"filter_unread": BookmarkBundle.FILTER_STATE_YES}, [first]),
+            ({"filter_unread": BookmarkBundle.FILTER_STATE_NO}, [second]),
+            ({"filter_shared": BookmarkBundle.FILTER_STATE_YES}, [first]),
+            ({"filter_shared": BookmarkBundle.FILTER_STATE_NO}, [second]),
+        ]
+        for fields, scoped_matches in constraints:
+            bundle = self.setup_bundle(**fields)
+            for scope, expected in [
+                ("bundle", scoped_matches),
+                ("all", [first, second]),
+            ]:
+                with self.subTest(fields=fields, scope=scope):
+                    search = BookmarkSearch(q="python", bundle=bundle, scope=scope)
+                    self.assertCountEqual(
+                        queries.query_bookmarks(self.user, self.profile, search),
+                        expected,
+                    )
+
+    def test_all_scope_keeps_separate_search_filters_and_sort(self):
+        tag = self.setup_tag(name="query-tag")
+        now = timezone.now()
+        old = now - datetime.timedelta(days=2)
+        cutoff = (now - datetime.timedelta(days=1)).isoformat()
+        first = self.setup_bookmark(
+            title="python alpha", tags=[tag], unread=True, shared=True
+        )
+        second = self.setup_bookmark(
+            title="python beta", tags=[tag], unread=True, shared=True
+        )
+        self.setup_bookmark(title="python read", tags=[tag], shared=True)
+        self.setup_bookmark(title="python private", tags=[tag], unread=True)
+        self.setup_bookmark(title="python untagged", unread=True, shared=True)
+        self.setup_bookmark(
+            title="python old", tags=[tag], unread=True, shared=True, added=old
+        )
+        modified = self.setup_bookmark(
+            title="python unchanged", tags=[tag], unread=True, shared=True
+        )
+        type(modified).objects.filter(pk=modified.pk).update(date_modified=old)
+        bundle = self.setup_bundle(search="not-a-match")
+        search = BookmarkSearch(
+            q="python #query-tag",
+            bundle=bundle,
+            scope="all",
+            unread=BookmarkSearch.FILTER_UNREAD_YES,
+            shared=BookmarkSearch.FILTER_SHARED_SHARED,
+            added_since=cutoff,
+            modified_since=cutoff,
+            sort=BookmarkSearch.SORT_TITLE_ASC,
+        )
+        self.assertEqual(
+            list(queries.query_bookmarks(self.user, self.profile, search)),
+            [first, second],
+        )
+
     def test_query_bookmarks_with_search_and_bundle_search_terms(self):
         bundle = self.setup_bundle(search="bundle_term_B")
         search = BookmarkSearch(q="search_term_A", bundle=bundle)
