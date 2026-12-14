@@ -94,3 +94,30 @@ class BookmarkSearchFormTest(TestCase, BookmarkFactoryMixin):
         )
         form = BookmarkSearchForm(search, editable_fields=["q", "user"])
         self.assertCountEqual(form.hidden_fields(), [form["sort"]])
+
+    def test_search_submission_keeps_bundle_and_independent_filters_not_query(self):
+        bundle = self.setup_bundle()
+        search = BookmarkSearch(
+            q="submitted query",
+            bundle=bundle,
+            user="someone",
+            sort=BookmarkSearch.SORT_TITLE_ASC,
+            shared=BookmarkSearch.FILTER_SHARED_SHARED,
+            unread=BookmarkSearch.FILTER_UNREAD_YES,
+            modified_since="2025-01-01",
+            added_since="2024-01-01",
+        )
+        form = BookmarkSearchForm(search, editable_fields=["q"])
+
+        self.assertEqual(
+            {field.name: field.value() for field in form.hidden_fields()},
+            {
+                "bundle": bundle.id,
+                "user": "someone",
+                "sort": BookmarkSearch.SORT_TITLE_ASC,
+                "shared": BookmarkSearch.FILTER_SHARED_SHARED,
+                "unread": BookmarkSearch.FILTER_UNREAD_YES,
+                "modified_since": "2025-01-01",
+                "added_since": "2024-01-01",
+            },
+        )

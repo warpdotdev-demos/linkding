@@ -1,10 +1,11 @@
 import urllib.parse
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from bookmarks.models import BookmarkSearch, UserProfile
+from bookmarks.models import BookmarkBundle, BookmarkSearch, UserProfile
 from bookmarks.tests.helpers import (
     BookmarkFactoryMixin,
     BookmarkListTestMixin,
@@ -63,6 +64,197 @@ class BookmarkIndexViewTestCase(
 
         self.assertVisibleBookmarks(response, visible_bookmarks)
         self.assertInvisibleBookmarks(response, invisible_bookmarks)
+
+    def test_search_all_control_only_in_owned_bundle_view(self):
+        bundle = self.setup_bundle()
+        for view, params, visible in [
+            ("index", {"bundle": bundle.id}, True),
+            ("index", {}, False),
+            ("archived", {"bundle": bundle.id}, False),
+            ("shared", {"bundle": bundle.id}, False),
+        ]:
+            with self.subTest(view=view, params=params):
+                response = self.client.get(
+                    reverse(f"linkding:bookmarks.{view}"), params
+                )
+                soup = self.make_soup(response.content.decode())
+                form = soup.select_one("form#search")
+                button = form.select_one('button[name="search_all"]')
+                self.assertEqual(button is not None, visible)
+                if visible:
+                    self.assertEqual(button["type"], "submit")
+                    self.assertEqual(button["value"], "1")
+                    self.assertEqual(button.text, "Search all bookmarks")
+                    self.assertEqual(
+                        form.select('input[type="submit"], button[type="submit"]')[0][
+                            "value"
+                        ],
+                        "Search",
+                    )
+                    self.assertEqual(
+                        form.select_one('input[name="bundle"]')["value"],
+                        str(bundle.id),
+                    )
+
+    def test_search_all_removes_each_bundle_condition(self):
+        tag = self.setup_tag(name="common")
+        bookmark = self.setup_bookmark(title="needle", tags=[tag])
+        url = reverse("linkding:bookmarks.index")
+        for condition in [
+            {"search": "absent"},
+            {"any_tags": "absent"},
+            {"all_tags": "absent"},
+            {"excluded_tags": tag.name},
+            {"filter_unread": BookmarkBundle.FILTER_STATE_YES},
+            {"filter_shared": BookmarkBundle.FILTER_STATE_YES},
+        ]:
+            with self.subTest(condition=condition):
+                bundle = self.setup_bundle(**condition)
+                params = {"q": "needle", "bundle": bundle.id}
+                response = self.client.get(url, params)
+                self.assertInvisibleBookmarks(response, [bookmark])
+
+                response = self.client.get(
+                    url, {**params, "search_all": "1"}, follow=True
+                )
+                self.assertRedirects(response, url + "?q=needle")
+                self.assertVisibleBookmarks(response, [bookmark])
+                self.assertIsNone(response.context["bundles"].selected_bundle)
+
+    def test_search_all_redirect_keeps_only_search_parameters(self):
+        bundle = self.setup_bundle()
+        params = {
+            "q": '(C++ OR "a&b") #café NOT #skip',
+            "user": "another-user",
+            "sort": BookmarkSearch.SORT_TITLE_ASC,
+            "shared": BookmarkSearch.FILTER_SHARED_SHARED,
+            "unread": BookmarkSearch.FILTER_UNREAD_YES,
+            "modified_since": "2025-01-01T00:00:00+00:00",
+            "added_since": "2024-01-01T00:00:00+00:00",
+        }
+        with patch.object(UserProfile, "save") as save:
+            response = self.client.get(
+                reverse("linkding:bookmarks.index"),
+                {
+                    **params,
+                    "bundle": bundle.id,
+                    "search_all": "1",
+                    "page": "4",
+                    "details": "123",
+                    "return_url": "/bookmarks/?bundle=123",
+                },
+            )
+            save.assert_not_called()
+        self.assertRedirects(
+            response,
+            reverse("linkding:bookmarks.index") + "?" + urllib.parse.urlencode(params),
+        )
+
+    def test_search_all_keeps_saved_preferences_and_explicit_overrides(self):
+        profile = self.user.profile
+        profile.search_preferences = {
+            "sort": BookmarkSearch.SORT_TITLE_ASC,
+            "unread": BookmarkSearch.FILTER_UNREAD_YES,
+            "shared": BookmarkSearch.FILTER_SHARED_SHARED,
+        }
+        profile.save()
+        first = self.setup_bookmark(title="A needle", unread=True, shared=True)
+        second = self.setup_bookmark(title="B needle", unread=True, shared=True)
+        read_unshared = self.setup_bookmark(title="needle")
+        unrelated = self.setup_bookmark(title="unrelated", unread=True, shared=True)
+        bundle = self.setup_bundle(
+            filter_unread=BookmarkBundle.FILTER_STATE_NO,
+            filter_shared=BookmarkBundle.FILTER_STATE_NO,
+        )
+        url = reverse("linkding:bookmarks.index")
+        params = {"q": "needle", "bundle": bundle.id, "search_all": "1"}
+
+        response = self.client.get(url, params, follow=True)
+        self.assertRedirects(response, url + "?q=needle")
+        self.assertEqual(
+            [item.bookmark for item in response.context["bookmark_list"].items],
+            [first, second],
+        )
+        self.assertInvisibleBookmarks(response, [read_unshared, unrelated])
+
+        bundle.filter_unread = BookmarkBundle.FILTER_STATE_YES
+        bundle.filter_shared = BookmarkBundle.FILTER_STATE_YES
+        bundle.save()
+        response = self.client.get(
+            url, {**params, "unread": "no", "shared": "off"}, follow=True
+        )
+        self.assertVisibleBookmarks(response, [read_unshared])
+        self.assertInvisibleBookmarks(response, [first, second, unrelated])
+        profile.refresh_from_db()
+        self.assertEqual(
+            profile.search_preferences,
+            {
+                "sort": BookmarkSearch.SORT_TITLE_ASC,
+                "unread": BookmarkSearch.FILTER_UNREAD_YES,
+                "shared": BookmarkSearch.FILTER_SHARED_SHARED,
+            },
+        )
+
+    def test_search_all_preserves_query_operators_and_owned_active_scope(self):
+        tag = self.setup_tag(name="keep")
+        matching = self.setup_bookmark(title="needle", tags=[tag])
+        excluded = [
+            self.setup_bookmark(title="needle"),
+            self.setup_bookmark(title="needle skip", tags=[tag]),
+            self.setup_bookmark(title="needle", tags=[tag], is_archived=True),
+        ]
+        other_user = self.setup_user()
+        other_user.profile.enable_sharing = True
+        other_user.profile.enable_public_sharing = True
+        other_user.profile.save()
+        other_tag = self.setup_tag(name="keep", user=other_user)
+        excluded.append(
+            self.setup_bookmark(
+                title="needle", tags=[other_tag], user=other_user, shared=True
+            )
+        )
+        bundle = self.setup_bundle(search="absent")
+        response = self.client.get(
+            reverse("linkding:bookmarks.index"),
+            {
+                "q": "(needle OR absent) #keep NOT skip",
+                "bundle": bundle.id,
+                "search_all": "1",
+                "user": other_user.username,
+            },
+            follow=True,
+        )
+        self.assertVisibleBookmarks(response, [matching])
+        self.assertInvisibleBookmarks(response, excluded)
+
+    def test_search_all_empty_and_invalid_queries_use_normal_results(self):
+        bookmark = self.setup_bookmark()
+        bundle = self.setup_bundle(search="absent")
+        url = reverse("linkding:bookmarks.index")
+        for query, valid in [("", True), ("(", False), ("no-match", True)]:
+            with self.subTest(query=query):
+                response = self.client.get(
+                    url,
+                    {
+                        "q": query,
+                        "bundle": bundle.id,
+                        "search_all": "1",
+                        "page": "3",
+                    },
+                    follow=True,
+                )
+                expected_url = (
+                    url + "?" + urllib.parse.urlencode({"q": query}) if query else url
+                )
+                self.assertRedirects(response, expected_url)
+                bookmark_list = response.context["bookmark_list"]
+                self.assertEqual(bookmark_list.query_is_valid, valid)
+                self.assertEqual(bookmark_list.bookmarks_page.number, 1)
+                if query:
+                    self.assertInvisibleBookmarks(response, [bookmark])
+                    self.assertTrue(bookmark_list.is_empty)
+                else:
+                    self.assertVisibleBookmarks(response, [bookmark])
 
     def test_should_list_bookmarks_matching_query(self):
         visible_bookmarks = self.setup_numbered_bookmarks(3, prefix="foo")

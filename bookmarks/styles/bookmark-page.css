@@ -45,6 +45,10 @@
 }
 
 /* Bookmark area header controls */
+.bookmarks-page .section-header:has(.has-search-all) .header-controls {
+  flex-basis: 100%;
+}
+
 .bookmarks-page .search-container {
   flex: 1 1 0;
   display: flex;
@@ -78,6 +82,40 @@
     border-bottom-left-radius: 0;
     box-shadow: none;
     outline-offset: calc(var(--focus-outline-offset) * -1);
+  }
+
+  &.has-search-all {
+    max-width: 520px;
+    height: auto;
+    gap: var(--unit-2);
+    box-shadow: none;
+    align-items: flex-start;
+
+    & form#search {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--unit-2);
+      min-width: 0;
+    }
+
+    & ld-search-autocomplete {
+      flex: 1 1 200px;
+      min-width: 0;
+    }
+
+    & input,
+    & .form-autocomplete-input,
+    & .dropdown-toggle {
+      border-radius: var(--border-radius);
+    }
+
+    & .dropdown-toggle {
+      border-left: var(--border-width) solid var(--btn-border-color);
+    }
+
+    @media (max-width: 600px) {
+      max-width: initial;
+    }
   }
 
   /* Search option menu styles */
