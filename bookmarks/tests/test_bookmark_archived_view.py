@@ -49,6 +49,37 @@ class BookmarkArchivedViewTestCase(
         self.assertVisibleBookmarks(response, visible_bookmarks)
         self.assertInvisibleBookmarks(response, invisible_bookmarks)
 
+    def test_all_scope_keeps_archived_results_and_tags_owned(self):
+        inside_tag = self.setup_tag(name="inside")
+        outside_tag = self.setup_tag(name="outside")
+        inside = self.setup_bookmark(
+            title="python bundle", is_archived=True, tags=[inside_tag]
+        )
+        outside = self.setup_bookmark(
+            title="python outside", is_archived=True, tags=[outside_tag]
+        )
+        self.setup_bookmark(title="python active")
+        other_user = self.setup_user(enable_sharing=True)
+        self.setup_bookmark(title="python private", is_archived=True, user=other_user)
+        self.setup_bookmark(
+            title="python shared", is_archived=True, user=other_user, shared=True
+        )
+        bundle = self.setup_bundle(search="bundle")
+        for scope, expected, tags in [
+            ("bundle", [inside], [inside_tag]),
+            ("all", [outside, inside], [inside_tag, outside_tag]),
+        ]:
+            response = self.client.get(
+                reverse("linkding:bookmarks.archived"),
+                {"bundle": bundle.id, "q": "python", "scope": scope},
+            )
+            self.assertEqual(
+                [item.id for item in response.context["bookmark_list"].items],
+                [bookmark.id for bookmark in expected],
+            )
+            self.assertCountEqual(response.context["tag_cloud"].tags, tags)
+            self.assertEqual(response.context["bundles"].selected_bundle, bundle)
+
     def test_should_list_bookmarks_matching_query(self):
         visible_bookmarks = self.setup_numbered_bookmarks(
             3, prefix="foo", archived=True

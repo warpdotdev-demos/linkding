@@ -35,6 +35,7 @@ CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
 class RequestContext:
     index_view = "linkding:bookmarks.index"
     action_view = "linkding:bookmarks.index.action"
+    allow_search_scope = False
 
     def __init__(self, request: HttpRequest):
         self.request = request
@@ -42,6 +43,13 @@ class RequestContext:
         self.action_url = reverse(self.action_view)
         self.query_params = request.GET.copy()
         self.query_params.pop("details", None)
+        if "scope" in self.query_params:
+            search = BookmarkSearch.from_request(
+                request, request.GET, allow_scope=self.allow_search_scope
+            )
+            self.query_params.pop("scope")
+            if search.scope == BookmarkSearch.SCOPE_ALL:
+                self.query_params["scope"] = search.scope
 
         self.query_is_valid = True
         self.query_error_message = None
@@ -82,6 +90,7 @@ class RequestContext:
 class ActiveBookmarksContext(RequestContext):
     index_view = "linkding:bookmarks.index"
     action_view = "linkding:bookmarks.index.action"
+    allow_search_scope = True
 
     def get_bookmark_query_set(self, search: BookmarkSearch):
         return queries.query_bookmarks(
@@ -97,6 +106,7 @@ class ActiveBookmarksContext(RequestContext):
 class ArchivedBookmarksContext(RequestContext):
     index_view = "linkding:bookmarks.archived"
     action_view = "linkding:bookmarks.archived.action"
+    allow_search_scope = True
 
     def get_bookmark_query_set(self, search: BookmarkSearch):
         return queries.query_archived_bookmarks(
@@ -358,6 +368,8 @@ class RemoveTagItem:
         query_without_tag = strip_tag_from_query(query, tag.name, profile)
 
         params["q"] = query_without_tag
+        if not query_without_tag.strip():
+            params.pop("scope", None)
         params.pop("details", None)
         params.pop("page", None)
 
@@ -365,7 +377,7 @@ class RemoveTagItem:
 
     @staticmethod
     def _generate_query_string_legacy(context: RequestContext, tag: Tag) -> str:
-        params = context.request.GET.copy()
+        params = context.query_params.copy()
         if params.__contains__("q"):
             # Split query string into parts
             query_string = params.__getitem__("q")
@@ -388,6 +400,8 @@ class RemoveTagItem:
             # Rebuild query string
             query_string = " ".join(query_parts)
             params.__setitem__("q", query_string)
+            if not query_string.strip():
+                params.pop("scope", None)
 
         # Remove details ID and page number
         params.pop("details", None)

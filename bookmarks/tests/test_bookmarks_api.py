@@ -179,6 +179,18 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         )
         self.assertBookmarkListEqual(response.data["results"], read_bookmarks)
 
+    def test_list_bookmarks_ignores_web_search_scope(self):
+        self.authenticate()
+        inside = self.setup_bookmark(title="python bundle")
+        self.setup_bookmark(title="python outside")
+        bundle = self.setup_bundle(search="bundle")
+        response = self.get(
+            reverse("linkding:bookmark-list")
+            + f"?q=python&bundle={bundle.id}&scope=all",
+            expected_status_code=status.HTTP_200_OK,
+        )
+        self.assertBookmarkListEqual(response.data["results"], [inside])
+
     def test_list_bookmarks_filter_shared(self):
         self.authenticate()
         unshared_bookmarks = self.setup_numbered_bookmarks(5)

@@ -79,6 +79,27 @@ class BookmarkSharedViewTestCase(
         self.assertVisibleBookmarks(response, visible_bookmarks)
         self.assertInvisibleBookmarks(response, invisible_bookmarks)
 
+    def test_shared_search_ignores_scope_and_hides_selector(self):
+        self.authenticate()
+        sharing_user = self.setup_user(enable_sharing=True)
+        inside = self.setup_bookmark(
+            title="python bundle", user=sharing_user, shared=True
+        )
+        self.setup_bookmark(title="python outside", user=sharing_user, shared=True)
+        bundle = self.setup_bundle(search="bundle")
+        url = reverse("linkding:bookmarks.shared")
+        params = {"bundle": bundle.id, "q": "python", "scope": "all"}
+        response = self.client.get(url, params)
+        self.assertEqual(
+            [item.id for item in response.context["bookmark_list"].items], [inside.id]
+        )
+        soup = self.make_soup(response.content.decode())
+        self.assertIsNone(soup.select_one("[name=scope]"))
+        response = self.client.post(url, params)
+        self.assertNotIn(
+            "scope", urllib.parse.parse_qs(urllib.parse.urlsplit(response.url).query)
+        )
+
     def test_should_list_shared_bookmarks_from_selected_user(self):
         self.authenticate()
         user1 = self.setup_user(enable_sharing=True)

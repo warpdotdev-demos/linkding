@@ -42,10 +42,10 @@ from bookmarks.views import access, contexts, turbo
 @login_required
 def index(request: HttpRequest):
     if request.method == "POST":
-        return search_action(request)
+        return search_action(request, allow_scope=True)
 
     search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
+        request, request.GET, request.user_profile.search_preferences, allow_scope=True
     )
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     bundles = contexts.BundlesContext(request)
@@ -68,7 +68,7 @@ def index(request: HttpRequest):
 
 def index_update(request: HttpRequest):
     search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
+        request, request.GET, request.user_profile.search_preferences, allow_scope=True
     )
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     tag_cloud = contexts.ActiveTagCloudContext(request, search)
@@ -81,10 +81,10 @@ def index_update(request: HttpRequest):
 @login_required
 def archived(request: HttpRequest):
     if request.method == "POST":
-        return search_action(request)
+        return search_action(request, allow_scope=True)
 
     search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
+        request, request.GET, request.user_profile.search_preferences, allow_scope=True
     )
     bookmark_list = contexts.ArchivedBookmarkListContext(request, search)
     bundles = contexts.BundlesContext(request)
@@ -107,7 +107,7 @@ def archived(request: HttpRequest):
 
 def archived_update(request: HttpRequest):
     search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
+        request, request.GET, request.user_profile.search_preferences, allow_scope=True
     )
     bookmark_list = contexts.ArchivedBookmarkListContext(request, search)
     tag_cloud = contexts.ArchivedTagCloudContext(request, search)
@@ -193,7 +193,7 @@ def render_bookmarks_update(request, bookmark_list, tag_cloud, details):
     )
 
 
-def search_action(request: HttpRequest):
+def search_action(request: HttpRequest, *, allow_scope: bool = False):
     if "save" in request.POST:
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
@@ -203,7 +203,10 @@ def search_action(request: HttpRequest):
 
     # redirect to base url including new query params
     search = BookmarkSearch.from_request(
-        request, request.POST, request.user_profile.search_preferences
+        request,
+        request.POST,
+        request.user_profile.search_preferences,
+        allow_scope=allow_scope,
     )
     base_url = request.path
     query_params = search.query_params
@@ -312,7 +315,7 @@ def update_state(request: HttpRequest, bookmark_id: int | str):
 @login_required
 def index_action(request: HttpRequest):
     search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
+        request, request.GET, request.user_profile.search_preferences, allow_scope=True
     )
     query = queries.query_bookmarks(request.user, request.user_profile, search)
 
@@ -329,7 +332,7 @@ def index_action(request: HttpRequest):
 @login_required
 def archived_action(request: HttpRequest):
     search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
+        request, request.GET, request.user_profile.search_preferences, allow_scope=True
     )
     query = queries.query_archived_bookmarks(request.user, request.user_profile, search)
 
