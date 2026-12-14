@@ -2,6 +2,7 @@ import gzip
 import logging
 import os
 import shutil
+from typing import BinaryIO
 
 import requests
 from django.conf import settings
@@ -17,12 +18,39 @@ from bookmarks.services.website_loader import (
 )
 
 MAX_ASSET_FILENAME_LENGTH = 192
+ASSET_CHUNK_SIZE = 64 * 1024
 
 logger = logging.getLogger(__name__)
 
 
 class PdfTooLargeError(Exception):
     pass
+
+
+def open_asset(asset: BookmarkAsset) -> BinaryIO:
+    """Open uncompressed asset bytes; the caller must close the file."""
+    filepath = os.path.join(settings.LD_ASSET_FOLDER, asset.file)
+    if asset.gzip:
+        return gzip.open(filepath, "rb")
+    return open(filepath, "rb")  # noqa: SIM115
+
+
+class _AssetStream:
+    def __init__(self, file: BinaryIO):
+        self.file = file
+
+    def __iter__(self):
+        with self.file:
+            while chunk := self.file.read(ASSET_CHUNK_SIZE):
+                yield chunk
+
+    def close(self):
+        self.file.close()
+
+
+def stream_asset(asset: BookmarkAsset) -> _AssetStream:
+    """Open a closeable chunk stream without reading the asset yet."""
+    return _AssetStream(open_asset(asset))
 
 
 def create_snapshot_asset(bookmark: Bookmark) -> BookmarkAsset:
