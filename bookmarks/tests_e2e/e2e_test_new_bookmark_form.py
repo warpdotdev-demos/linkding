@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import patch
 from urllib.parse import quote
 
@@ -40,6 +41,57 @@ class BookmarkFormE2ETestCase(LinkdingE2ETestCase):
             "This domain is for use in illustrative examples in documents. You may use this domain in literature without prior coordination or asking for permission."
         )
 
+    def test_url_input_checks_once_after_a_500ms_pause(self):
+        page = self.open(reverse("linkding:bookmarks.new"))
+        page.clock.install(time=datetime(2026, 1, 1))
+        page.clock.pause_at(datetime(2026, 1, 1))
+        requests = []
+        page.on(
+            "request",
+            lambda request: requests.append(request.url)
+            if "/api/bookmarks/check?" in request.url
+            else None,
+        )
+        url = page.get_by_label("URL")
+
+        url.fill("https://example.com/first")
+        page.clock.run_for(400)
+        url.fill("https://example.com/latest")
+        page.clock.run_for(499)
+        self.assertEqual(requests, [])
+
+        with page.expect_request("**/api/bookmarks/check?*") as request:
+            page.clock.run_for(1)
+
+        self.assertEqual(
+            request.value.url,
+            self.live_server_url
+            + "/api/bookmarks/check?url=https%3A%2F%2Fexample.com%2Flatest",
+        )
+        expect(page.get_by_label("Title")).to_have_value("Example Domain")
+        page.clock.run_for(500)
+        self.assertEqual(len(requests), 1)
+
+    def test_clearing_url_cancels_pending_check(self):
+        page = self.open(reverse("linkding:bookmarks.new"))
+        page.clock.install(time=datetime(2026, 1, 1))
+        page.clock.pause_at(datetime(2026, 1, 1))
+        requests = []
+        page.on(
+            "request",
+            lambda request: requests.append(request.url)
+            if "/api/bookmarks/check?" in request.url
+            else None,
+        )
+        url = page.get_by_label("URL")
+
+        url.fill("https://example.com")
+        page.clock.run_for(400)
+        url.fill("")
+        page.clock.run_for(500)
+
+        self.assertEqual(requests, [])
+
     def test_enter_url_does_not_overwrite_modified_title_and_description(self):
         page = self.open(reverse("linkding:bookmarks.new"))
         url = page.get_by_label("URL")
@@ -58,12 +110,14 @@ class BookmarkFormE2ETestCase(LinkdingE2ETestCase):
         page_url = (
             reverse("linkding:bookmarks.new") + f"?url={quote('https://example.com')}"
         )
-        page = self.open(page_url)
+        page = self.open(reverse("linkding:bookmarks.new"))
+        page.clock.install(time=datetime(2026, 1, 1))
+        page.clock.pause_at(datetime(2026, 1, 1))
+        with page.expect_request("**/api/bookmarks/check?*"):
+            page.goto(self.live_server_url + page_url)
         url = page.get_by_label("URL")
         title = page.get_by_label("Title")
         description = page.get_by_label("Description")
-
-        page.wait_for_timeout(timeout=1000)
 
         expect(url).to_have_value("https://example.com")
         expect(title).to_have_value("Example Domain")
