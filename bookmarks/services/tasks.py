@@ -4,9 +4,9 @@ import logging
 import waybackpy
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from huey import crontab
 from huey.contrib.djhuey import HUEY as huey
 from huey.exceptions import TaskLockedException
 from waybackpy.exceptions import TooManyRequestsError, WaybackError
@@ -260,6 +260,7 @@ def create_html_snapshot(bookmark: Bookmark):
 
     asset = assets.create_snapshot_asset(bookmark)
     asset.save()
+    transaction.on_commit(_process_pending_html_snapshots_task)
 
 
 def create_html_snapshots(bookmark_list: list[Bookmark]):
@@ -271,45 +272,57 @@ def create_html_snapshots(bookmark_list: list[Bookmark]):
         asset = assets.create_snapshot_asset(bookmark)
         assets_to_create.append(asset)
 
-    BookmarkAsset.objects.bulk_create(assets_to_create)
+    if assets_to_create:
+        BookmarkAsset.objects.bulk_create(assets_to_create)
+        transaction.on_commit(_process_pending_html_snapshots_task)
 
 
-# singe-file does not support running multiple instances in parallel, so we can
-# not queue up multiple snapshot tasks at once. Instead, schedule a periodic
-# task that grabs a number of pending assets and creates snapshots for them in
-# sequence. The task uses a lock to ensure that a new task isn't scheduled
-# before the previous one has finished.
-@huey.periodic_task(crontab(minute="*"))
+@huey.on_startup()
+def _resume_pending_html_snapshots():
+    if is_html_snapshot_feature_active():
+        _process_pending_html_snapshots_task()
+
+
+@task()
 @huey.lock_task("schedule-html-snapshots-lock")
-def _schedule_html_snapshots_task():
-    # Get five pending assets
-    assets = BookmarkAsset.objects.filter(status=BookmarkAsset.STATUS_PENDING).order_by(
-        "date_created"
-    )[:5]
-
-    for asset in assets:
-        _create_html_snapshot_task(asset.id)
-
-
-def _create_html_snapshot_task(asset_id: int):
-    try:
-        asset = BookmarkAsset.objects.get(id=asset_id)
-    except BookmarkAsset.DoesNotExist:
+def _process_pending_html_snapshots_task():
+    if not is_html_snapshot_feature_active():
         return
 
-    logger.info(f"Create HTML snapshot for bookmark. url={asset.bookmark.url}")
-
-    try:
-        assets.create_snapshot(asset)
-
-        logger.info(
-            f"Successfully created HTML snapshot for bookmark. url={asset.bookmark.url}"
+    pending = (
+        BookmarkAsset.objects.filter(
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            status=BookmarkAsset.STATUS_PENDING,
         )
-    except Exception as error:
-        logger.error(
-            f"Failed to HTML snapshot for bookmark. url={asset.bookmark.url}",
-            exc_info=error,
-        )
+        .select_related("bookmark")
+        .order_by("date_created", "id")
+    )
+
+    while asset := pending.first():
+        logger.info(f"Create HTML snapshot for bookmark. url={asset.bookmark.url}")
+
+        try:
+            assets.create_snapshot(asset)
+            logger.info(
+                f"Successfully created HTML snapshot for bookmark. url={asset.bookmark.url}"
+            )
+        except Exception as error:
+            logger.error(
+                f"Failed to create HTML snapshot for bookmark. url={asset.bookmark.url}",
+                exc_info=error,
+            )
+
+
+@task()
+def _schedule_html_snapshots_task():
+    # Keep legacy tasks registered so pre-upgrade queue entries can be consumed.
+    pass
+
+
+@task()
+def _create_html_snapshot_task(asset_id: int):
+    # Keep legacy tasks registered so pre-upgrade queue entries can be consumed.
+    pass
 
 
 def create_missing_html_snapshots(user: User) -> int:
