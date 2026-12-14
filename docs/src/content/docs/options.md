@@ -67,6 +67,22 @@ Values: `True`, `False` | Default = `False`
 Completely disables URL validation for bookmarks.
 This can be useful if you intend to store non fully qualified domain name URLs, such as network paths, or you want to store URLs that use another protocol than `http` or `https`.
 
+### `LD_ALLOWED_INTERNAL_HOSTS`
+
+Values: Comma-separated list | Default = empty
+
+By default, linkding only connects directly to public addresses when fetching bookmark metadata, preview images, favicons, or PDFs. It also checks redirects. You can still save internal bookmarks; this setting controls what the server fetches, not what you can save.
+
+Add only destinations that you trust linkding users to access from the server. The list accepts:
+
+- An exact hostname, such as `nas.home.arpa`, or a leading-dot domain, such as `.home.arpa`, which matches `home.arpa` and all of its subdomains. Matching ignores case and a trailing dot. A hostname match skips address checks for that host.
+- An IPv4 or IPv6 address, such as `192.168.1.20` or `[fd00::1]`, or a CIDR range, such as `192.168.1.0/24` or `fd00::/64`. Unless the hostname matches, every resolved address must be public or match an IP address or range in the list. IPv4-mapped IPv6 addresses are checked as IPv4 addresses. Linkding logs and ignores invalid CIDR entries.
+- `*` to disable the protection. Prefer a narrow exception instead.
+
+When a request uses an outbound proxy, linkding connects to the proxy instead of the final host. The address check does not apply to that destination; configure the proxy to block internal destinations. Python fetches still honor `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`.
+
+If the Python content-type check blocks a URL, linkding does not start SingleFile. The SingleFile browser subprocess makes its own requests, including redirects and page resources, which this setting does not control. Use network-level restrictions for the subprocess or leave server-side snapshots disabled if you cannot trust the submitted URLs.
+
 ### `LD_REQUEST_MAX_CONTENT_LENGTH`
 
 Values: `Integer` as bytes | Default = `None`

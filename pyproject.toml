@@ -70,6 +70,14 @@ select = [
     "SIM",
     # isort
     "I",
+    # flake8-tidy-imports: keep Requests behind the outbound address policy
+    "TID251",
 ]
 # ignore line length violations
 ignore = ["E501"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"requests".msg = "Use bookmarks.services.http_client for outbound bookmark requests."
+
+[tool.ruff.lint.per-file-ignores]
+"bookmarks/services/http_client.py" = ["TID251"]

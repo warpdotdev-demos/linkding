@@ -2,7 +2,8 @@ import logging
 import time
 from functools import lru_cache
 
-import requests
+# The release check only contacts a fixed GitHub API URL.
+import requests  # noqa: TID251
 from django.conf import settings as django_settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required

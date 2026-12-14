@@ -19,6 +19,12 @@ To use the title and description that you see in your browser:
 - When using the linkding browser extension, enable the *Use browser metadata* option in the options of the extension.
 - When adding the bookmarklet, the respective settings page allows you to choose whether to detect title and description from the server or in the browser.
 
+## The server does not fetch an internal bookmark
+
+Check the linkding logs for a blocked outbound request warning. Linkding blocks direct requests for metadata, preview images, favicons, and PDF snapshots when a destination, including a redirect, resolves to a non-public address. If you trust that destination, add the exact hostname or address to [`LD_ALLOWED_INTERNAL_HOSTS`](/options#ld_allowed_internal_hosts) and restart linkding. A favicon request checks the configured provider URL and its redirects.
+
+If the request uses an outbound proxy, check the proxy logs and restrictions instead. Linkding cannot check which address the proxy contacts. For HTML snapshots, the Python check can prevent SingleFile from starting, but it does not filter requests that the SingleFile subprocess makes. Use network-level restrictions to protect internal services from the subprocess.
+
 ## Archiving fails for certain websites
 
 When using the server-based archiving feature (available in the `latest-plus` Docker image), you may encounter issues with certain websites where snapshots fail to capture the web page contents correctly.
