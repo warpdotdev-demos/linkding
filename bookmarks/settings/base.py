@@ -109,6 +109,13 @@ AUTH_PASSWORD_VALIDATORS = [
 # Website context path.
 LD_CONTEXT_PATH = os.getenv("LD_CONTEXT_PATH", "")
 
+CSRF_COOKIE_NAME = "linkding_csrftoken"
+CSRF_COOKIE_PATH = "/" + LD_CONTEXT_PATH
+SESSION_COOKIE_NAME = "linkding_sessionid"
+SESSION_COOKIE_PATH = "/" + LD_CONTEXT_PATH
+LANGUAGE_COOKIE_NAME = "linkding_language"
+LANGUAGE_COOKIE_PATH = "/" + LD_CONTEXT_PATH
+
 LOGIN_URL = "/" + LD_CONTEXT_PATH + "login"
 LOGIN_REDIRECT_URL = "/" + LD_CONTEXT_PATH + "bookmarks"
 LOGOUT_REDIRECT_URL = "/" + LD_CONTEXT_PATH + "login"

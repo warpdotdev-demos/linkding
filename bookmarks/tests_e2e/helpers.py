@@ -1,5 +1,6 @@
 import os
 
+from django.conf import settings
 from django.contrib.staticfiles.testing import LiveServerTestCase
 from playwright.sync_api import BrowserContext, Page, expect, sync_playwright
 
@@ -14,7 +15,7 @@ os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 class LinkdingE2ETestCase(LiveServerTestCase, BookmarkFactoryMixin):
     def setUp(self) -> None:
         self.client.force_login(self.get_or_create_test_user())
-        self.cookie = self.client.cookies["sessionid"]
+        self.cookie = self.client.cookies[settings.SESSION_COOKIE_NAME]
         self.playwright = None
         self.browser = None
         self.context = None
@@ -63,10 +64,10 @@ class LinkdingE2ETestCase(LiveServerTestCase, BookmarkFactoryMixin):
         context.add_cookies(
             [
                 {
-                    "name": "sessionid",
+                    "name": settings.SESSION_COOKIE_NAME,
                     "value": self.cookie.value,
                     "domain": self.live_server_url.replace("http:", ""),
-                    "path": "/",
+                    "path": settings.SESSION_COOKIE_PATH,
                 }
             ]
         )
