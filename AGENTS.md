@@ -3,7 +3,7 @@
 ## Stack
 
 - **Backend:** Django 6 + DRF, Huey background tasks, SQLite by default (optional Postgres)
-- **Frontend:** Lit web components, Hotwired Turbo, Rollup, PostCSS
+- **Frontend:** Lit web components, Hotwired Turbo, esbuild
 - **Tooling:** Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js, ruff, pytest, prettier, djlint
 
 ## Layout
@@ -47,6 +47,11 @@ Run these from the repo root. Always use `make` targets when one exists; use `uv
 | One-off management | `uv run manage.py <cmd>` |
 
 Production-style frontend build (used by e2e prep): `npm run build`.
+Both npm commands use the esbuild CLI in `package.json` to bundle JavaScript and CSS into
+`bookmarks/static/bundle.js`, `theme-light.css`, and `theme-dark.css`, with source maps.
+The production build uses `bookmarks/frontend/index.js` and minifies the output.
+The watch build uses `bookmarks/frontend/dev.js`, which also loads the development tools,
+and rebuilds when JavaScript or imported styles change.
 
 ## Long-running processes
 

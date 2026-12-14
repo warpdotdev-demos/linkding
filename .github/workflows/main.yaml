@@ -29,7 +29,7 @@ jobs:
         run: uv sync
       - name: Lint Python
         run: uv run ruff check bookmarks
-      - name: Build frontend
+      - name: Build frontend with esbuild
         run: npm run build
   unit_tests:
     name: Unit Tests
@@ -78,7 +78,7 @@ jobs:
           uv sync
           uv run playwright install chromium
           mkdir data
-      - name: Run build
+      - name: Build frontend with esbuild and collect static files
         run: |
           npm run build
           uv run manage.py collectstatic

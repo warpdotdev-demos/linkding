@@ -1,26 +1,16 @@
 {
   "name": "linkding",
   "scripts": {
-    "build": "npm run build-js && npm run build-theme-light && npm run build-theme-dark",
-    "build-js": "rollup -c",
-    "build-theme-light": "postcss -o bookmarks/static/theme-light.css bookmarks/styles/theme-light.css",
-    "build-theme-dark": "postcss -o bookmarks/static/theme-dark.css bookmarks/styles/theme-dark.css",
-    "dev": "rollup -c -w"
+    "build": "esbuild bundle=bookmarks/frontend/index.js theme-light=bookmarks/styles/theme-light.css theme-dark=bookmarks/styles/theme-dark.css --bundle --outdir=bookmarks/static --format=iife --supported:nesting=false --external:*.svg --sourcemap --minify",
+    "dev": "esbuild bundle=bookmarks/frontend/dev.js theme-light=bookmarks/styles/theme-light.css theme-dark=bookmarks/styles/theme-dark.css --bundle --outdir=bookmarks/static --format=iife --supported:nesting=false --external:*.svg --sourcemap --watch=forever"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.7.4",
     "@hotwired/turbo": "^8.0.21",
-    "@rollup/plugin-node-resolve": "^16.0.1",
-    "@rollup/plugin-terser": "^1.0.0",
-    "@rollup/wasm-node": "^4.13.0",
-    "cssnano": "^7.0.6",
-    "lit": "^3.3.1",
-    "postcss": "^8.5.15",
-    "postcss-cli": "^11.0.0",
-    "postcss-import": "^16.1.0",
-    "postcss-nesting": "^13.0.0"
+    "lit": "^3.3.1"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "prettier": "^3.3.3"
   },
   "web-types": "./web-types.json"

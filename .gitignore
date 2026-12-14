@@ -182,7 +182,7 @@ typings/
 .next
 
 ### Custom
-# Rollup compilation output
+# JavaScript compilation output
 /bookmarks/static/bundle.js*
 # CSS compilation output
 /bookmarks/static/theme-*.css*
