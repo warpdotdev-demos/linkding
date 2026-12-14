@@ -34,11 +34,7 @@
             media="(prefers-color-scheme: light)"
             content="#5856e0">
     {% endif %}
-    {% if request.user_profile.custom_css %}
-      <link href="{% url 'linkding:custom_css' %}?hash={{ request.user_profile.custom_css_hash }}"
-            rel="stylesheet"
-            type="text/css" />
-    {% endif %}
+    {% if request.user_profile.custom_css %}<style>{{ request.user_profile.custom_css|safe }}</style>{% endif %}
   </head>
   <body>
     <template id="content">{{ content|safe }}</template>
