@@ -67,7 +67,7 @@ frontend:
 	npm run dev
 
 frontend-bg:
-	@scripts/dev-process.sh start frontend "log:created bookmarks/static/bundle.js|waiting for changes" npm run dev
+	@scripts/dev-process.sh start frontend "log:build finished, watching for changes" npm run dev
 
 frontend-stop:
 	@scripts/dev-process.sh stop frontend
