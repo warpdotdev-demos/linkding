@@ -71,6 +71,22 @@ class TagCloudTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         link_elements = soup.select("p.selected-tags a")
         self.assertEqual(len(link_elements), count)
 
+    def test_tag_link_text_has_no_surrounding_whitespace(self):
+        tags = [
+            self.setup_tag(name="selected"),
+            self.setup_tag(name="tag1"),
+            self.setup_tag(name="tag2"),
+        ]
+        self.setup_bookmark(tags=tags)
+
+        rendered_template = self.render_template(url="/test?q=%23selected")
+
+        soup = self.make_soup(rendered_template)
+        self.assertEqual(
+            [link.text for link in soup.select(".tag-cloud a")],
+            ["-selected", "tag1", "tag2"],
+        )
+
     def test_cjk_using_single_group(self):
         """
         Ideographic characters will be using the same group
