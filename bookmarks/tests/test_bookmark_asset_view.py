@@ -1,3 +1,5 @@
+import base64
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -190,7 +192,7 @@ class BookmarkAssetViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(response["Content-Security-Policy"], "sandbox allow-scripts")
 
     def test_reader_view_includes_custom_css(self):
-        css = '.container > h1::before { content: "Reader\'s & notes"; }'
+        css = '.container > h1::before { content: "Reader\'s café & notes"; }'
         self.user.profile.custom_css = css
         self.user.profile.save()
         bookmark = self.setup_bookmark()
@@ -198,7 +200,30 @@ class BookmarkAssetViewTestCase(TestCase, BookmarkFactoryMixin):
 
         response = self.client.get(reverse("linkding:assets.read", args=[asset.id]))
 
-        self.assertContains(response, f"<style>{css}</style>", html=True)
+        encoded_css = base64.b64encode(css.encode("utf-8")).decode("ascii")
+        self.assertContains(
+            response,
+            f'<link href="data:text/css;charset=utf-8;base64,{encoded_css}" rel="stylesheet" type="text/css">',
+            html=True,
+        )
+
+    def test_reader_view_custom_css_cannot_inject_html(self):
+        injected_script = "<script>window.cssBreakout = true</script>"
+        css = f'body::before {{ content: "</style>{injected_script}"; }}'
+        self.user.profile.custom_css = css
+        self.user.profile.save()
+        bookmark = self.setup_bookmark()
+        asset = self.setup_asset_with_file(bookmark)
+
+        response = self.client.get(reverse("linkding:assets.read", args=[asset.id]))
+
+        self.assertNotContains(response, injected_script)
+        encoded_css = base64.b64encode(css.encode("utf-8")).decode("ascii")
+        self.assertContains(
+            response,
+            f'<link href="data:text/css;charset=utf-8;base64,{encoded_css}" rel="stylesheet" type="text/css">',
+            html=True,
+        )
 
     def test_uploaded_file_download_headers(self):
         bookmark = self.setup_bookmark()
