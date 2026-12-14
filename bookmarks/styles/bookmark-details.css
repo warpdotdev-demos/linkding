@@ -80,6 +80,10 @@
 
   & .tags a {
     color: var(--alternative-color);
+
+    &::before {
+      content: "#";
+    }
   }
 
   & .status form {
