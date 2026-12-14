@@ -359,6 +359,16 @@ Example payload:
 }
 ```
 
+**Delete**
+
+```
+DELETE /api/tags/<id>/
+```
+
+Deletes a tag owned by the authenticated user and returns `204 No Content` with an empty response body.
+Returns `404 Not Found` if the tag does not exist or belongs to another user.
+Deleting a tag removes it from bookmarks but does not delete the bookmarks.
+
 ### Bundles
 
 **List**
