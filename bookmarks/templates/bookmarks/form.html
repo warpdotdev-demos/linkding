@@ -88,7 +88,7 @@
   </div>
   <script type="application/javascript">
     /**
-     * - Pre-fill title and description with metadata from website as soon as URL changes
+     * - Pre-fill title and description with metadata from website after URL input pauses
      * - Show hint if URL is already bookmarked
      */
     (function init() {
@@ -104,6 +104,14 @@
       const editedBookmarkId = parseInt('{{ form.instance.id|default:0 }}');
       let isTitleModified = !!titleInput.value;
       let isDescriptionModified = !!descriptionInput.value;
+
+      function debounce(callback, delay = 500) {
+        let timeoutId;
+        return (...args) => {
+          clearTimeout(timeoutId);
+          timeoutId = setTimeout(() => callback(...args), delay);
+        };
+      }
 
       function toggleLoadingIcon(input, show) {
         const icon = input.parentNode.querySelector('i.form-icon');
@@ -217,7 +225,7 @@
       // Fetch website metadata when page loads and when URL changes, unless we are editing an existing bookmark
       if (!editedBookmarkId) {
         checkUrl();
-        urlInput.addEventListener('input', checkUrl);
+        urlInput.addEventListener('input', debounce(checkUrl));
         titleInput.addEventListener('input', () => {
           isTitleModified = true;
         });
