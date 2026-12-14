@@ -63,7 +63,9 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertContains(response, bookmark.title)
         self.assertContains(response, bookmark.description)
         self.assertContains(response, bookmark.url)
-        self.assertContains(response, "#test-tag")
+        self.assertContains(
+            response, '<a href="?q=%23test-tag">test-tag</a>', html=True
+        )
 
     def test_preview_renders_bookmark_in_preview_mode(self):
         tag = self.setup_tag(name="test-tag")
