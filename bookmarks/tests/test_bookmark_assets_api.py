@@ -125,15 +125,7 @@ class BookmarkAssetsApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
     def test_asset_download_with_snapshot_asset(self):
         self.authenticate()
 
-        file_content = """
-            <html>
-            <head>
-                <title>Test</title>
-            </head>
-            <body>
-                <h1>Test</h1>
-            </body>
-        """
+        file_content = "<html>" + "snapshot" * 20000 + "</html>"
         bookmark = self.setup_bookmark()
         asset = self.setup_asset(
             bookmark=bookmark,
@@ -155,13 +147,16 @@ class BookmarkAssetsApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             response["Content-Disposition"],
             'attachment; filename="Snapshot from today.html"',
         )
-        content = b"".join(response.streaming_content).decode("utf-8")
+        chunks = list(response.streaming_content)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(0 < len(chunk) <= 65536 for chunk in chunks))
+        content = b"".join(chunks).decode("utf-8")
         self.assertEqual(content, file_content)
 
     def test_asset_download_with_uploaded_asset(self):
         self.authenticate()
 
-        file_content = "some file content"
+        file_content = "some file content" * 10000
         bookmark = self.setup_bookmark()
         asset = self.setup_asset(
             bookmark=bookmark,
@@ -183,7 +178,10 @@ class BookmarkAssetsApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             response["Content-Disposition"],
             'attachment; filename="cats.png"',
         )
-        content = b"".join(response.streaming_content).decode("utf-8")
+        chunks = list(response.streaming_content)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(0 < len(chunk) <= 65536 for chunk in chunks))
+        content = b"".join(chunks).decode("utf-8")
         self.assertEqual(content, file_content)
 
     def test_asset_download_with_missing_file(self):

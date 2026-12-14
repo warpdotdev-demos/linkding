@@ -1,6 +1,3 @@
-import os
-
-from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 
@@ -14,22 +11,16 @@ class BookmarkAssetViewTestCase(TestCase, BookmarkFactoryMixin):
         user = self.get_or_create_test_user()
         self.client.force_login(user)
 
-    def setup_asset_file(self, filename):
-        filepath = os.path.join(settings.LD_ASSET_FOLDER, filename)
-        with open(filepath, "w") as f:
-            f.write("test")
-
     def setup_asset_with_file(self, bookmark):
         filename = f"temp_{bookmark.id}.html.gzip"
-        self.setup_asset_file(filename)
         asset = self.setup_asset(
             bookmark=bookmark, file=filename, display_name=f"Snapshot {bookmark.id}"
         )
+        self.setup_asset_file(asset)
         return asset
 
     def setup_asset_with_uploaded_file(self, bookmark, content_type="image/png"):
         filename = f"temp_{bookmark.id}.png.gzip"
-        self.setup_asset_file(filename)
         asset = self.setup_asset(
             bookmark=bookmark,
             file=filename,
@@ -37,7 +28,45 @@ class BookmarkAssetViewTestCase(TestCase, BookmarkFactoryMixin):
             content_type=content_type,
             display_name=f"Uploaded file {bookmark.id}.png",
         )
+        self.setup_asset_file(asset)
         return asset
+
+    def test_view_streams_asset(self):
+        content = "snapshot" * 20000
+        for compressed in (False, True):
+            with self.subTest(gzip=compressed):
+                asset = self.setup_asset(
+                    bookmark=self.setup_bookmark(), gzip=compressed
+                )
+                self.setup_asset_file(asset, content)
+
+                response = self.client.get(
+                    reverse("linkding:assets.view", args=[asset.id])
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.streaming)
+                chunks = list(response.streaming_content)
+                self.assertGreater(len(chunks), 1)
+                self.assertTrue(all(0 < len(chunk) <= 65536 for chunk in chunks))
+                self.assertEqual(b"".join(chunks), content.encode())
+
+    def test_reader_renders_compressed_asset(self):
+        content = "<html><body><h1>Snapshot</h1></body></html>"
+        asset = self.setup_asset(bookmark=self.setup_bookmark(), gzip=True)
+        self.setup_asset_file(asset, content)
+
+        response = self.client.get(reverse("linkding:assets.read", args=[asset.id]))
+
+        self.assertFalse(response.streaming)
+        self.assertContains(response, f'<template id="content">{content}</template>')
+
+    def test_missing_asset_file(self):
+        asset = self.setup_asset(bookmark=self.setup_bookmark())
+        for view_name in ("linkding:assets.view", "linkding:assets.read"):
+            with self.subTest(view=view_name):
+                response = self.client.get(reverse(view_name, args=[asset.id]))
+                self.assertEqual(response.status_code, 404)
 
     def view_access_test(self, view_name: str):
         # own bookmark

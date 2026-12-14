@@ -1,5 +1,6 @@
 import datetime
 import gzip
+import io
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -70,6 +71,64 @@ class AssetServiceTestCase(TestCase, BookmarkFactoryMixin):
         mock_response.__enter__ = mock.Mock(return_value=mock_response)
         mock_response.__exit__ = mock.Mock(return_value=False)
         return mock_response
+
+    def test_open_asset(self):
+        for compressed in (False, True):
+            with self.subTest(gzip=compressed):
+                asset = self.setup_asset(
+                    bookmark=self.setup_bookmark(), gzip=compressed
+                )
+                self.setup_asset_file(asset, self.html_content)
+
+                with assets.open_asset(asset) as file:
+                    self.assertEqual(file.read(), self.html_content.encode())
+
+                self.assertTrue(file.closed)
+
+    def test_open_missing_asset(self):
+        asset = self.setup_asset(bookmark=self.setup_bookmark())
+
+        with self.assertRaises(FileNotFoundError):
+            assets.open_asset(asset)
+
+    def test_stream_asset_chunks(self):
+        content = "snapshot" * 20000
+        for compressed in (False, True):
+            with self.subTest(gzip=compressed):
+                asset = self.setup_asset(
+                    bookmark=self.setup_bookmark(), gzip=compressed
+                )
+                self.setup_asset_file(asset, content)
+
+                chunks = list(assets.stream_asset(asset))
+
+                self.assertGreater(len(chunks), 1)
+                self.assertTrue(all(0 < len(chunk) <= 65536 for chunk in chunks))
+                self.assertEqual(b"".join(chunks), content.encode())
+
+    def test_stream_asset_closes_file(self):
+        asset = self.setup_asset(bookmark=self.setup_bookmark())
+        for consumed_chunks in (0, 1, None):
+            with self.subTest(consumed_chunks=consumed_chunks):
+                file = io.BytesIO(b"x" * 160000)
+                with mock.patch.object(assets, "open_asset", return_value=file):
+                    stream = assets.stream_asset(asset)
+                    self.assertEqual(file.tell(), 0)
+                    if consumed_chunks is None:
+                        list(stream)
+                    else:
+                        iterator = iter(stream)
+                        for _ in range(consumed_chunks):
+                            next(iterator)
+                        stream.close()
+
+                self.assertTrue(file.closed)
+
+    def test_stream_missing_asset(self):
+        asset = self.setup_asset(bookmark=self.setup_bookmark())
+
+        with self.assertRaises(FileNotFoundError):
+            assets.stream_asset(asset)
 
     def test_create_snapshot_asset(self):
         bookmark = self.setup_bookmark()
