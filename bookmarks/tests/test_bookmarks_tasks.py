@@ -2,7 +2,10 @@ from unittest import mock
 
 import waybackpy
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.test import TestCase, override_settings
+from django.utils import timezone
+from huey.consumer import Worker
 from huey.contrib.djhuey import HUEY as huey
 from waybackpy.exceptions import WaybackError
 
@@ -470,47 +473,18 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_create_html_snapshot_should_create_pending_asset(self):
         bookmark = self.setup_bookmark()
 
-        # Mock the task function to avoid running it immediately
-        with mock.patch("bookmarks.services.tasks._create_html_snapshot_task"):
-            tasks.create_html_snapshot(bookmark)
-            self.assertEqual(BookmarkAsset.objects.count(), 1)
-
-            tasks.create_html_snapshot(bookmark)
-            self.assertEqual(BookmarkAsset.objects.count(), 2)
-
-            assets = BookmarkAsset.objects.filter(bookmark=bookmark)
-            for asset in assets:
-                self.assertEqual(asset.bookmark, bookmark)
-                self.assertEqual(asset.asset_type, BookmarkAsset.TYPE_SNAPSHOT)
-                self.assertEqual(asset.content_type, "")
-                self.assertIn("New snapshot", asset.display_name)
-                self.assertEqual(asset.status, BookmarkAsset.STATUS_PENDING)
-
-            self.mock_assets_create_snapshot.assert_not_called()
-
-    @override_settings(LD_ENABLE_SNAPSHOTS=True)
-    def test_schedule_html_snapshots_should_create_snapshots(self):
-        bookmark = self.setup_bookmark(url="https://example.com")
-
         tasks.create_html_snapshot(bookmark)
+        self.assertEqual(BookmarkAsset.objects.count(), 1)
         tasks.create_html_snapshot(bookmark)
-        tasks.create_html_snapshot(bookmark)
+        self.assertEqual(BookmarkAsset.objects.count(), 2)
 
         assets = BookmarkAsset.objects.filter(bookmark=bookmark)
-
-        tasks._schedule_html_snapshots_task()
-
-        # should call create_snapshot for each pending asset
-        self.assertEqual(self.mock_assets_create_snapshot.call_count, 3)
-
         for asset in assets:
-            self.mock_assets_create_snapshot.assert_any_call(asset)
-
-    @override_settings(LD_ENABLE_SNAPSHOTS=True)
-    def test_create_html_snapshot_should_handle_missing_asset(self):
-        tasks._create_html_snapshot_task(123)
-
-        self.mock_assets_create_snapshot.assert_not_called()
+            self.assertEqual(asset.bookmark, bookmark)
+            self.assertEqual(asset.asset_type, BookmarkAsset.TYPE_SNAPSHOT)
+            self.assertEqual(asset.content_type, "")
+            self.assertIn("New snapshot", asset.display_name)
+            self.assertEqual(asset.status, BookmarkAsset.STATUS_PENDING)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=False)
     def test_create_html_snapshot_should_not_create_asset_when_single_file_is_disabled(
@@ -664,3 +638,248 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             bookmark.refresh_from_db()
             self.assertEqual(bookmark.title, "New title")
             self.assertEqual(bookmark.description, "New description")
+
+
+@override_settings(LD_ENABLE_SNAPSHOTS=True, LD_DISABLE_BACKGROUND_TASKS=False)
+class HtmlSnapshotTasksTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        huey.immediate = True
+        self.addCleanup(setattr, huey, "immediate", False)
+        self.addCleanup(huey.flush)
+        patcher = mock.patch.object(tasks.assets, "create_snapshot")
+        self.create_snapshot = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.create_snapshot.side_effect = self.complete_snapshot
+
+    def complete_snapshot(self, asset):
+        asset.status = BookmarkAsset.STATUS_COMPLETE
+        asset.save()
+
+    def pending_snapshot(self):
+        return self.setup_asset(
+            bookmark=self.setup_bookmark(),
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            status=BookmarkAsset.STATUS_PENDING,
+        )
+
+    def test_single_creation_enqueues_processing_after_commit(self):
+        bookmark = self.setup_bookmark()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            tasks.create_html_snapshot(bookmark)
+            self.create_snapshot.assert_not_called()
+
+        asset = BookmarkAsset.objects.get(bookmark=bookmark)
+        self.assertEqual(asset.status, BookmarkAsset.STATUS_COMPLETE)
+        self.create_snapshot.assert_called_once_with(asset)
+
+    def test_bulk_creation_enqueues_one_task_after_commit(self):
+        bookmarks = [self.setup_bookmark(), self.setup_bookmark()]
+
+        with (
+            mock.patch.object(huey, "enqueue", wraps=huey.enqueue) as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            tasks.create_html_snapshots(bookmarks)
+            self.create_snapshot.assert_not_called()
+            self.assertEqual(BookmarkAsset.objects.count(), 2)
+
+        enqueue.assert_called_once()
+        self.assertEqual(self.create_snapshot.call_count, 2)
+        self.assertFalse(
+            BookmarkAsset.objects.exclude(status=BookmarkAsset.STATUS_COMPLETE).exists()
+        )
+
+    def test_empty_bulk_creation_does_not_enqueue_processing(self):
+        with (
+            mock.patch.object(huey, "enqueue") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            tasks.create_html_snapshots([])
+
+        enqueue.assert_not_called()
+
+    def test_rolled_back_creation_does_not_enqueue_processing(self):
+        with (
+            mock.patch.object(huey, "enqueue") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+            transaction.atomic(),
+        ):
+            tasks.create_html_snapshot(self.setup_bookmark())
+            transaction.set_rollback(True)
+
+        enqueue.assert_not_called()
+        self.assertFalse(BookmarkAsset.objects.exists())
+
+    def test_disabled_bulk_creation_does_not_enqueue_or_create_assets(self):
+        bookmark = self.setup_bookmark()
+
+        for disabled in (
+            {"LD_ENABLE_SNAPSHOTS": False},
+            {"LD_DISABLE_BACKGROUND_TASKS": True},
+        ):
+            with self.subTest(**disabled), override_settings(**disabled):
+                with (
+                    mock.patch.object(huey, "enqueue") as enqueue,
+                    self.captureOnCommitCallbacks(execute=True),
+                ):
+                    tasks.create_html_snapshots([bookmark])
+                    self.assertEqual(
+                        tasks.create_missing_html_snapshots(bookmark.owner), 0
+                    )
+
+                enqueue.assert_not_called()
+                self.assertFalse(BookmarkAsset.objects.exists())
+
+    def test_drain_processes_entire_backlog_in_creation_order(self):
+        snapshots = [self.pending_snapshot() for _ in range(7)]
+        timestamp = timezone.now()
+        BookmarkAsset.objects.filter(pk__in=[asset.pk for asset in snapshots]).update(
+            date_created=timestamp
+        )
+        BookmarkAsset.objects.filter(pk=snapshots[-1].pk).update(
+            date_created=timestamp - timezone.timedelta(days=1)
+        )
+
+        tasks._process_pending_html_snapshots_task()
+
+        expected = [snapshots[-1], *snapshots[:-1]]
+        self.assertEqual(
+            self.create_snapshot.call_args_list,
+            [mock.call(asset) for asset in expected],
+        )
+        self.assertFalse(
+            BookmarkAsset.objects.filter(status=BookmarkAsset.STATUS_PENDING).exists()
+        )
+
+    def test_drain_only_processes_pending_snapshot_assets(self):
+        snapshot = self.pending_snapshot()
+        self.setup_asset(
+            bookmark=snapshot.bookmark,
+            asset_type=BookmarkAsset.TYPE_UPLOAD,
+            status=BookmarkAsset.STATUS_PENDING,
+        )
+        self.setup_asset(
+            bookmark=snapshot.bookmark,
+            status=BookmarkAsset.STATUS_COMPLETE,
+        )
+        self.setup_asset(
+            bookmark=snapshot.bookmark,
+            status=BookmarkAsset.STATUS_FAILURE,
+        )
+
+        tasks._process_pending_html_snapshots_task()
+
+        self.create_snapshot.assert_called_once_with(snapshot)
+
+    def test_drain_processes_snapshots_created_while_running(self):
+        first = self.pending_snapshot()
+        created = []
+
+        def create_snapshot(asset):
+            self.complete_snapshot(asset)
+            if not created:
+                created.append(self.pending_snapshot())
+
+        self.create_snapshot.side_effect = create_snapshot
+
+        tasks._process_pending_html_snapshots_task()
+
+        self.assertEqual(
+            self.create_snapshot.call_args_list,
+            [mock.call(first), mock.call(created[0])],
+        )
+
+    def test_drain_continues_after_snapshot_failure(self):
+        failed = self.pending_snapshot()
+        successful = self.pending_snapshot()
+
+        def create_snapshot(asset):
+            if asset == failed:
+                asset.status = BookmarkAsset.STATUS_FAILURE
+                asset.save()
+                raise RuntimeError("Snapshot failed")
+            self.complete_snapshot(asset)
+
+        self.create_snapshot.side_effect = create_snapshot
+
+        with self.assertLogs(tasks.logger, level="ERROR"):
+            tasks._process_pending_html_snapshots_task()
+
+        failed.refresh_from_db()
+        successful.refresh_from_db()
+        self.assertEqual(failed.status, BookmarkAsset.STATUS_FAILURE)
+        self.assertEqual(successful.status, BookmarkAsset.STATUS_COMPLETE)
+
+    def test_queued_work_respects_disabled_features(self):
+        asset = self.pending_snapshot()
+
+        for disabled in (
+            {"LD_ENABLE_SNAPSHOTS": False},
+            {"LD_DISABLE_BACKGROUND_TASKS": True},
+        ):
+            with self.subTest(**disabled), override_settings(**disabled):
+                tasks._process_pending_html_snapshots_task()
+                self.create_snapshot.assert_not_called()
+                asset.refresh_from_db()
+                self.assertEqual(asset.status, BookmarkAsset.STATUS_PENDING)
+
+    def test_lock_contention_retries_without_processing_in_parallel(self):
+        asset = self.pending_snapshot()
+        retry_deadline = timezone.now().replace(tzinfo=None) + timezone.timedelta(
+            days=1
+        )
+        queued = tasks._process_pending_html_snapshots_task.s()
+
+        with huey.lock_task("schedule-html-snapshots-lock"):
+            for _ in range(7):
+                huey.execute(queued, timestamp=queued.eta)
+                self.create_snapshot.assert_not_called()
+                retry = huey.read_schedule(retry_deadline)
+                self.assertEqual(len(retry), 1)
+                queued = retry[0]
+
+        huey.execute(queued, timestamp=queued.eta)
+
+        self.create_snapshot.assert_called_once_with(asset)
+        self.assertEqual(huey.scheduled_count(), 0)
+        self.assertFalse(huey.is_locked("schedule-html-snapshots-lock"))
+
+    def test_worker_startup_recovers_pending_snapshots(self):
+        asset = self.pending_snapshot()
+        worker = Worker(huey, default_delay=0, max_delay=0, backoff=1)
+
+        worker.initialize()
+
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, BookmarkAsset.STATUS_COMPLETE)
+        self.create_snapshot.assert_called_once_with(asset)
+
+    def test_worker_startup_does_not_enqueue_when_features_are_disabled(self):
+        self.pending_snapshot()
+        worker = Worker(huey, default_delay=0, max_delay=0, backoff=1)
+
+        for disabled in (
+            {"LD_ENABLE_SNAPSHOTS": False},
+            {"LD_DISABLE_BACKGROUND_TASKS": True},
+        ):
+            with self.subTest(**disabled), override_settings(**disabled):
+                with mock.patch.object(huey, "enqueue") as enqueue:
+                    worker.initialize()
+
+                enqueue.assert_not_called()
+
+    def test_legacy_tasks_deserialize_as_nonperiodic_noops(self):
+        asset = self.pending_snapshot()
+        for task in (
+            tasks._schedule_html_snapshots_task.s(),
+            tasks._create_html_snapshot_task.s(asset.id),
+        ):
+            with self.subTest(task=task.name):
+                restored = huey.deserialize_task(huey.serialize_task(task))
+                huey.execute(restored)
+
+        self.create_snapshot.assert_not_called()
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, BookmarkAsset.STATUS_PENDING)
+        self.assertEqual(huey.read_periodic(timezone.now()), [])
