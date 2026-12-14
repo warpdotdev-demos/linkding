@@ -1,7 +1,7 @@
-from django.http import HttpResponseRedirect
 from django.urls import reverse
 
 from bookmarks.models import GlobalSettings
+from bookmarks.utils import redirect_with_query
 
 
 def root(request):
@@ -10,9 +10,9 @@ def root(request):
         settings = request.global_settings
 
         if settings.landing_page == GlobalSettings.LANDING_PAGE_SHARED_BOOKMARKS:
-            return HttpResponseRedirect(reverse("linkding:bookmarks.shared"))
+            return redirect_with_query(request, reverse("linkding:bookmarks.shared"))
         else:
-            return HttpResponseRedirect(reverse("login"))
+            return redirect_with_query(request, reverse("login"))
 
     # Redirect authenticated users to the bookmarks page
-    return HttpResponseRedirect(reverse("linkding:bookmarks.index"))
+    return redirect_with_query(request, reverse("linkding:bookmarks.index"))
