@@ -24,6 +24,20 @@ class TagManagementE2ETestCase(LinkdingE2ETestCase):
         expect(success_message).to_be_visible()
         expect(success_message).to_contain_text(text)
 
+    def test_bookmark_count_opens_filtered_bookmarks_page(self):
+        tag = self.setup_tag(name="python")
+        bookmark = self.setup_bookmark(title="Python guide", tags=[tag])
+        other_bookmark = self.setup_bookmark(title="Unrelated bookmark")
+
+        self.open(reverse("linkding:tags.index"))
+        self.locate_tag_row(tag.name).get_by_role("link", name="1", exact=True).click()
+
+        bookmarks_url = reverse("linkding:bookmarks.index") + "?q=%23python"
+        expect(self.page).to_have_url(self.live_server_url + bookmarks_url)
+        expect(self.page.locator("turbo-frame#tag-main")).to_have_count(0)
+        expect(self.locate_bookmark(bookmark.title)).to_be_visible()
+        expect(self.locate_bookmark(other_bookmark.title)).to_have_count(0)
+
     def test_create_tag(self):
         self.open(reverse("linkding:tags.index"))
 
