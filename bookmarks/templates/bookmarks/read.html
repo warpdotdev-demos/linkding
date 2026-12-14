@@ -1,4 +1,4 @@
-{% load static %}
+{% load static shared %}
 <!DOCTYPE html>
 <html lang="en" class="reader-mode">
   <head>
@@ -34,7 +34,12 @@
             media="(prefers-color-scheme: light)"
             content="#5856e0">
     {% endif %}
-    {% if request.user_profile.custom_css %}<style>{{ request.user_profile.custom_css|safe }}</style>{% endif %}
+    {% if request.user_profile.custom_css %}
+      {# Use a data URL because the sandboxed page cannot send credentials to the custom CSS URL. #}
+      <link href="{{ request.user_profile.custom_css|css_data_url }}"
+            rel="stylesheet"
+            type="text/css" />
+    {% endif %}
   </head>
   <body>
     <template id="content">{{ content|safe }}</template>

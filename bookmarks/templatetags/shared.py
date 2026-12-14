@@ -1,3 +1,4 @@
+import base64
 import re
 
 import bleach
@@ -35,6 +36,12 @@ def replace_query_param(context, **kwargs):
         query.__setitem__(key, value)
 
     return query.urlencode()
+
+
+@register.filter(name="css_data_url")
+def css_data_url(css):
+    encoded_css = base64.b64encode(css.encode("utf-8")).decode("ascii")
+    return f"data:text/css;charset=utf-8;base64,{encoded_css}"
 
 
 @register.filter(name="first_char")
