@@ -1164,6 +1164,30 @@ class QueriesBasicTestCase(TestCase, BookmarkFactoryMixin):
         query = queries.query_bookmarks(self.user, self.profile, search)
         self.assertEqual(list(query), sorted_bookmarks)
 
+    def test_sort_by_date_modified(self):
+        bookmarks = [
+            self.setup_bookmark(
+                added=timezone.datetime(2025, 1, day, tzinfo=datetime.UTC),
+                modified=timezone.datetime(2025, 2, modified_day, tzinfo=datetime.UTC),
+            )
+            for day, modified_day in [(1, 3), (2, 1), (3, 2)]
+        ]
+
+        for sort, expected in [
+            (
+                BookmarkSearch.SORT_MODIFIED_ASC,
+                [bookmarks[1], bookmarks[2], bookmarks[0]],
+            ),
+            (
+                BookmarkSearch.SORT_MODIFIED_DESC,
+                [bookmarks[0], bookmarks[2], bookmarks[1]],
+            ),
+        ]:
+            with self.subTest(sort=sort):
+                search = BookmarkSearch(sort=sort)
+                query = queries.query_bookmarks(self.user, self.profile, search)
+                self.assertEqual(list(query), expected)
+
     def setup_title_sort_data(self):
         # lots of combinations to test effective title logic
         bookmarks = [
