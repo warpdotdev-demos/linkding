@@ -38,6 +38,7 @@ class BaseBookmarksFeed(Feed):
 
         search = BookmarkSearch(
             q=request.GET.get("q", ""),
+            user=request.GET.get("user", ""),
             unread=request.GET.get("unread", ""),
             shared=request.GET.get("shared", ""),
             bundle=bundle,
@@ -99,9 +100,12 @@ class SharedBookmarksFeed(BaseBookmarksFeed):
     description = "All shared bookmarks"
 
     def get_query_set(self, feed_token: FeedToken, search: BookmarkSearch):
-        return queries.query_shared_bookmarks(
+        query_set = queries.query_shared_bookmarks(
             None, feed_token.user.profile, search, False
         )
+        if search.user:
+            query_set = query_set.filter(owner__username=search.user)
+        return query_set
 
     def link(self, context: FeedContext):
         return reverse("linkding:feeds.shared", args=[context.feed_token.key])
@@ -115,7 +119,10 @@ class PublicSharedBookmarksFeed(BaseBookmarksFeed):
         return super().get_object(request, None)
 
     def get_query_set(self, feed_token: FeedToken, search: BookmarkSearch):
-        return queries.query_shared_bookmarks(None, UserProfile(), search, True)
+        query_set = queries.query_shared_bookmarks(None, UserProfile(), search, True)
+        if search.user:
+            query_set = query_set.filter(owner__username=search.user)
+        return query_set
 
     def link(self, context: FeedContext):
         return reverse("linkding:feeds.public_shared")
