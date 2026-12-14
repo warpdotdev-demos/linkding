@@ -23,6 +23,10 @@ class FeedsTestCase(TestCase, BookmarkFactoryMixin):
         user = self.get_or_create_test_user()
         self.client.force_login(user)
         self.token = FeedToken.objects.get_or_create(user=user)[0]
+        self.shared_feed_urls = (
+            reverse("linkding:feeds.shared", args=[self.token.key]),
+            reverse("linkding:feeds.public_shared"),
+        )
 
     def assertFeedItems(self, response, bookmarks):
         self.assertContains(response, "<item>", count=len(bookmarks))
@@ -254,6 +258,82 @@ class FeedsTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "<item>", count=1)
         self.assertContains(response, f"<guid>{bookmark2.url}</guid>", count=1)
+
+    def test_shared_feeds_user_parameter(self):
+        user = self.setup_user(enable_sharing=True, enable_public_sharing=True)
+        other_user = self.setup_user(enable_sharing=True, enable_public_sharing=True)
+        bookmark = self.setup_bookmark(shared=True, user=user)
+        other_bookmark = self.setup_bookmark(shared=True, user=other_user)
+        self.setup_bookmark(shared=False, user=user)
+        self.client.logout()
+
+        for feed_url in self.shared_feed_urls:
+            for username, expected in (
+                (user.username, [bookmark]),
+                ("unknown-user", []),
+                ("", [bookmark, other_bookmark]),
+            ):
+                with self.subTest(feed_url=feed_url, username=username):
+                    response = self.client.get(feed_url, {"user": username})
+
+                    self.assertFeedItems(response, expected)
+
+    def test_shared_feeds_user_parameter_respects_sharing_settings(self):
+        sharing_disabled_user = self.setup_user(enable_public_sharing=True)
+        public_sharing_disabled_user = self.setup_user(enable_sharing=True)
+        self.setup_bookmark(shared=True, user=sharing_disabled_user)
+        bookmark = self.setup_bookmark(shared=True, user=public_sharing_disabled_user)
+
+        for feed_url in self.shared_feed_urls:
+            for user in (sharing_disabled_user, public_sharing_disabled_user):
+                with self.subTest(feed_url=feed_url, username=user.username):
+                    response = self.client.get(feed_url, {"user": user.username})
+                    expected = (
+                        [bookmark]
+                        if user == public_sharing_disabled_user
+                        and feed_url == self.shared_feed_urls[0]
+                        else []
+                    )
+
+                    self.assertFeedItems(response, expected)
+
+    def test_shared_feeds_user_parameter_combines_with_other_parameters(self):
+        user = self.setup_user(enable_sharing=True, enable_public_sharing=True)
+        other_user = self.setup_user(enable_sharing=True, enable_public_sharing=True)
+        self.setup_bookmark(shared=True, user=user, title="matching", unread=True)
+        bookmark = self.setup_bookmark(
+            shared=True, user=user, title="matching", unread=True
+        )
+        self.setup_bookmark(shared=True, user=user, title="different", unread=True)
+        self.setup_bookmark(shared=True, user=user, title="matching", unread=False)
+        self.setup_bookmark(shared=True, user=other_user, title="matching", unread=True)
+
+        for feed_url in self.shared_feed_urls:
+            with self.subTest(feed_url=feed_url):
+                response = self.client.get(
+                    feed_url,
+                    {
+                        "user": user.username,
+                        "q": "matching",
+                        "unread": "yes",
+                        "limit": 1,
+                    },
+                )
+
+                self.assertFeedItems(response, [bookmark])
+
+    def test_personal_feeds_ignore_user_parameter(self):
+        other_user = self.setup_user()
+        bookmark = self.setup_bookmark(unread=True)
+        self.setup_bookmark(user=other_user, unread=True)
+
+        for feed_name in ("all", "unread"):
+            feed_url = reverse(f"linkding:feeds.{feed_name}", args=[self.token.key])
+            for username in (other_user.username, "unknown-user"):
+                with self.subTest(feed_name=feed_name, username=username):
+                    response = self.client.get(feed_url, {"user": username})
+
+                    self.assertFeedItems(response, [bookmark])
 
     def test_unread_parameter(self):
         self.setup_bookmark(unread=True)
