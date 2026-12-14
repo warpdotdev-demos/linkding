@@ -199,6 +199,16 @@ Disables the login form on the login page.
 This is useful when you want to enforce authentication through OIDC only.
 When enabled, users will not be able to log in using their username and password, and only the "Login with OIDC" button will be shown on the login page.
 
+### `LD_SESSION_COOKIE_AGE`
+
+Values: `Integer` as seconds | Default = `1209600` (two weeks)
+
+Configures the lifetime of the session cookie used to stay logged in to the web UI.
+Set a larger value for longer sessions or a smaller value for shorter sessions.
+For example, `LD_SESSION_COOKIE_AGE=2592000` sets the lifetime to 30 days.
+
+This setting is adopted from Django's [`SESSION_COOKIE_AGE`](https://docs.djangoproject.com/en/6.0/ref/settings/#std-setting-SESSION_COOKIE_AGE) setting.
+
 ### `LD_CSRF_TRUSTED_ORIGINS`
 
 Values: `String` | Default = None
