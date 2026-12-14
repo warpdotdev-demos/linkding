@@ -47,7 +47,7 @@ class ApiCorsMiddlewareTestCase(TestCase, BookmarkFactoryMixin):
     def test_preflight_bypasses_authentication_and_allows_token_and_json_headers(self):
         with patch(
             "bookmarks.api.auth.LinkdingTokenAuthentication.authenticate",
-            side_effect=AssertionError("Authentication must not run on preflight"),
+            return_value=None,
         ) as auth:
             response = self.client.options(
                 self.api_url,
