@@ -10,6 +10,10 @@ class RootViewTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(reverse("linkding:root"))
         self.assertRedirects(response, reverse("login"))
 
+    def test_unauthenticated_user_redirect_to_login_preserves_query(self):
+        response = self.client.get(reverse("linkding:root") + "?q=%23china")
+        self.assertRedirects(response, reverse("login") + "?q=%23china")
+
     def test_unauthenticated_redirect_to_shared_bookmarks_if_configured_in_global_settings(
         self,
     ):
@@ -19,6 +23,24 @@ class RootViewTestCase(TestCase, BookmarkFactoryMixin):
 
         response = self.client.get(reverse("linkding:root"))
         self.assertRedirects(response, reverse("linkding:bookmarks.shared"))
+
+    def test_unauthenticated_user_redirect_to_shared_bookmarks_preserves_query(self):
+        settings = GlobalSettings.get()
+        settings.landing_page = GlobalSettings.LANDING_PAGE_SHARED_BOOKMARKS
+        settings.save()
+
+        response = self.client.get(reverse("linkding:root") + "?q=%23china")
+        self.assertRedirects(
+            response, reverse("linkding:bookmarks.shared") + "?q=%23china"
+        )
+
+    def test_authenticated_user_redirect_to_bookmarks_preserves_query(self):
+        self.client.force_login(self.get_or_create_test_user())
+
+        response = self.client.get(reverse("linkding:root") + "?q=%23china")
+        self.assertRedirects(
+            response, reverse("linkding:bookmarks.index") + "?q=%23china"
+        )
 
     def test_authenticated_user_always_redirected_to_bookmarks(self):
         self.client.force_login(self.get_or_create_test_user())
