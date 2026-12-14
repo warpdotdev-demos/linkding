@@ -224,6 +224,18 @@ Multiple origins can be specified by separating them with a comma (`,`).
 
 This setting is adopted from the Django framework used by linkding, more information on the setting is available in the [Django documentation](https://docs.djangoproject.com/en/4.0/ref/settings/#std-setting-CSRF_TRUSTED_ORIGINS).
 
+### `LD_CORS_ALLOWED_ORIGINS`
+
+Values: `String` | Default = empty (disabled)
+
+Allow browser requests from these origins to access the REST API. This option does not apply to the web UI.
+List the client origins, separated by commas, for example `https://app.example.com,http://localhost:3000`.
+Use the correct protocol (`http` or `https` for web clients), use lowercase, and omit default ports (`:80` for HTTP and `:443` for HTTPS).
+Include only the scheme, host, and optional port. A trailing slash is accepted, but paths, query strings, fragments, user information, and wildcards are not allowed.
+Linkding logs and ignores invalid entries.
+
+Use an API token in the `Authorization` header for authenticated cross-origin requests. Send requests without browser credentials such as session cookies (for example, set `credentials: "omit"` when using `fetch`).
+
 ### `LD_USE_X_FORWARDED_HOST`
 
 Values: `true` or `false` | Default =  `false`
