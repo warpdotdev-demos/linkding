@@ -160,6 +160,17 @@ class BookmarkAssetViewTestCase(TestCase, BookmarkFactoryMixin):
 
         self.assertEqual(response["Content-Security-Policy"], "sandbox allow-scripts")
 
+    def test_reader_view_includes_custom_css(self):
+        css = '.container > h1::before { content: "Reader\'s & notes"; }'
+        self.user.profile.custom_css = css
+        self.user.profile.save()
+        bookmark = self.setup_bookmark()
+        asset = self.setup_asset_with_file(bookmark)
+
+        response = self.client.get(reverse("linkding:assets.read", args=[asset.id]))
+
+        self.assertContains(response, f"<style>{css}</style>", html=True)
+
     def test_uploaded_file_download_headers(self):
         bookmark = self.setup_bookmark()
         asset = self.setup_asset_with_uploaded_file(bookmark)
