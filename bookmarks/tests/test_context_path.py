@@ -1,7 +1,34 @@
 import importlib
+import os
+from unittest import mock
 
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+
+
+class CookieSettingsTestCase(SimpleTestCase):
+    def setUp(self):
+        self.settings_module = importlib.import_module("bookmarks.settings.base")
+        self.addCleanup(importlib.reload, self.settings_module)
+
+    @mock.patch.dict(os.environ, {"LD_CONTEXT_PATH": "linkding/"})
+    def test_cookie_paths_with_context_path(self):
+        module = importlib.reload(self.settings_module)
+
+        self.assertEqual(module.CSRF_COOKIE_PATH, "/linkding/")
+        self.assertEqual(module.SESSION_COOKIE_PATH, "/linkding/")
+        self.assertEqual(module.LANGUAGE_COOKIE_PATH, "/linkding/")
+
+    @mock.patch.dict(os.environ, {"LD_CONTEXT_PATH": ""})
+    def test_cookie_defaults(self):
+        module = importlib.reload(self.settings_module)
+
+        self.assertEqual(module.CSRF_COOKIE_PATH, "/")
+        self.assertEqual(module.SESSION_COOKIE_PATH, "/")
+        self.assertEqual(module.LANGUAGE_COOKIE_PATH, "/")
+        self.assertEqual(module.CSRF_COOKIE_NAME, "linkding_csrftoken")
+        self.assertEqual(module.SESSION_COOKIE_NAME, "linkding_sessionid")
+        self.assertEqual(module.LANGUAGE_COOKIE_NAME, "linkding_language")
 
 
 class MockUrlConf:
