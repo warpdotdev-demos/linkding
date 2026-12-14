@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from bookmarks.models import BookmarkAsset
-from bookmarks.services import assets
+from bookmarks.services import assets, http_client, website_loader
 from bookmarks.tests.helpers import BookmarkFactoryMixin, disable_logging
 
 
@@ -231,7 +231,7 @@ class AssetServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_detect_content_type.return_value = "application/pdf"
         self.mock_is_pdf_content_type.return_value = True
 
-        with mock.patch("bookmarks.services.assets.requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_pdf_response()
             assets.create_snapshot(asset)
 
@@ -273,6 +273,27 @@ class AssetServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(asset.content_type, BookmarkAsset.CONTENT_TYPE_HTML)
         self.mock_singlefile_create_snapshot.assert_called()
 
+    def test_create_snapshot_does_not_launch_singlefile_when_detection_is_blocked(self):
+        asset = assets.create_snapshot_asset(
+            self.setup_bookmark(url="https://destination.test")
+        )
+        asset.save()
+        self.mock_detect_content_type.side_effect = website_loader.detect_content_type
+
+        with (
+            mock.patch.object(
+                http_client, "head", side_effect=http_client.BlockedRequest
+            ),
+            mock.patch.object(http_client, "get") as mock_get,
+            self.assertRaises(http_client.BlockedRequest),
+        ):
+            assets.create_snapshot(asset)
+
+        mock_get.assert_not_called()
+        self.mock_singlefile_create_snapshot.assert_not_called()
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, BookmarkAsset.STATUS_FAILURE)
+
     @override_settings(LD_SNAPSHOT_PDF_MAX_SIZE=100)
     def test_create_pdf_snapshot_fails_when_content_length_exceeds_limit(self):
         bookmark = self.setup_bookmark(url="https://example.com/doc.pdf")
@@ -282,7 +303,7 @@ class AssetServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_detect_content_type.return_value = "application/pdf"
         self.mock_is_pdf_content_type.return_value = True
 
-        with mock.patch("bookmarks.services.assets.requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_pdf_response(
                 content_length=1000  # Exceeds 100 byte limit
             )
@@ -304,7 +325,7 @@ class AssetServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_detect_content_type.return_value = "application/pdf"
         self.mock_is_pdf_content_type.return_value = True
 
-        with mock.patch("bookmarks.services.assets.requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             # Response without Content-Length header, will fail during streaming
             mock_get.return_value = self.create_mock_pdf_response(content=large_content)
 
@@ -322,12 +343,10 @@ class AssetServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_detect_content_type.return_value = "application/pdf"
         self.mock_is_pdf_content_type.return_value = True
 
-        with mock.patch("bookmarks.services.assets.requests.get") as mock_get:
-            import requests
+        with mock.patch.object(http_client, "get") as mock_get:
+            mock_get.side_effect = http_client.RequestException("Download failed")
 
-            mock_get.side_effect = requests.RequestException("Download failed")
-
-            with self.assertRaises(requests.RequestException):
+            with self.assertRaises(http_client.RequestException):
                 assets.create_snapshot(asset)
 
         asset.refresh_from_db()

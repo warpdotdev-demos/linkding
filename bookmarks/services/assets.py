@@ -4,13 +4,12 @@ import os
 import shutil
 from typing import BinaryIO
 
-import requests
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.utils import formats, timezone
 
 from bookmarks.models import Bookmark, BookmarkAsset
-from bookmarks.services import singlefile
+from bookmarks.services import http_client, singlefile
 from bookmarks.services.website_loader import (
     detect_content_type,
     fake_request_headers,
@@ -124,7 +123,9 @@ def _create_pdf_snapshot(asset: BookmarkAsset):
     headers = fake_request_headers()
     timeout = 60
 
-    with requests.get(url, headers=headers, stream=True, timeout=timeout) as response:
+    with http_client.get(
+        url, headers=headers, stream=True, timeout=timeout
+    ) as response:
         response.raise_for_status()
 
         # Check Content-Length header if available

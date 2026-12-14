@@ -2,13 +2,11 @@ import hashlib
 import random
 from unittest.mock import Mock, patch
 
-import requests
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from requests import RequestException
 
 from bookmarks.models import GlobalSettings, UserProfile
-from bookmarks.services import tasks
+from bookmarks.services import http_client, tasks
 from bookmarks.tests.helpers import BookmarkFactoryMixin
 from bookmarks.views.settings import app_version, get_version_info
 
@@ -439,7 +437,10 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         latest_version_response_mock = Mock(
             status_code=200, json=lambda: {"name": f"v{app_version}"}
         )
-        with patch.object(requests, "get", return_value=latest_version_response_mock):
+        with patch(
+            "bookmarks.views.settings.requests.get",
+            return_value=latest_version_response_mock,
+        ):
             # Clear the lru_cache so the view recomputes the version info under
             # the mock instead of returning a value cached by an earlier test
             # that made a real (potentially rate-limited) network call.
@@ -461,7 +462,10 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         latest_version_response_mock = Mock(
             status_code=200, json=lambda: {"name": f"v{app_version}"}
         )
-        with patch.object(requests, "get", return_value=latest_version_response_mock):
+        with patch(
+            "bookmarks.views.settings.requests.get",
+            return_value=latest_version_response_mock,
+        ):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, f"{app_version} (latest)")
 
@@ -469,23 +473,35 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         latest_version_response_mock = Mock(
             status_code=200, json=lambda: {"name": "v123.0.1"}
         )
-        with patch.object(requests, "get", return_value=latest_version_response_mock):
+        with patch(
+            "bookmarks.views.settings.requests.get",
+            return_value=latest_version_response_mock,
+        ):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, f"{app_version} (latest: 123.0.1)")
 
     def test_get_version_info_silently_ignores_request_errors(self):
-        with patch.object(requests, "get", side_effect=RequestException()):
+        with patch(
+            "bookmarks.views.settings.requests.get",
+            side_effect=http_client.RequestException(),
+        ):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, f"{app_version}")
 
     def test_get_version_info_handles_invalid_response(self):
         latest_version_response_mock = Mock(status_code=403, json=lambda: {})
-        with patch.object(requests, "get", return_value=latest_version_response_mock):
+        with patch(
+            "bookmarks.views.settings.requests.get",
+            return_value=latest_version_response_mock,
+        ):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, app_version)
 
         latest_version_response_mock = Mock(status_code=200, json=lambda: {})
-        with patch.object(requests, "get", return_value=latest_version_response_mock):
+        with patch(
+            "bookmarks.views.settings.requests.get",
+            return_value=latest_version_response_mock,
+        ):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, app_version)
 

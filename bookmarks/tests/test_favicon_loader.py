@@ -8,7 +8,7 @@ from unittest import mock
 from django.conf import settings
 from django.test import TestCase, override_settings
 
-from bookmarks.services import favicon_loader
+from bookmarks.services import favicon_loader, http_client
 
 mock_icon_data = b"mock_icon"
 
@@ -64,7 +64,7 @@ class FaviconLoaderTestCase(TestCase):
         return len(files)
 
     def test_load_favicon(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
             favicon_loader.load_favicon("https://example.com")
 
@@ -77,7 +77,7 @@ class FaviconLoaderTestCase(TestCase):
             )
 
     def test_load_favicon_creates_folder_if_not_exists(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
 
             folder = Path(settings.LD_FAVICON_FOLDER)
@@ -90,7 +90,7 @@ class FaviconLoaderTestCase(TestCase):
             self.assertTrue(folder.exists())
 
     def test_load_favicon_creates_single_icon_for_same_base_url(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
             favicon_loader.load_favicon("https://example.com")
             favicon_loader.load_favicon("https://example.com?foo=bar")
@@ -100,7 +100,7 @@ class FaviconLoaderTestCase(TestCase):
             self.assertTrue(self.icon_exists("https_example_com.png"))
 
     def test_load_favicon_creates_multiple_icons_for_different_base_url(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
             favicon_loader.load_favicon("https://example.com")
             favicon_loader.load_favicon("https://sub.example.com")
@@ -112,7 +112,7 @@ class FaviconLoaderTestCase(TestCase):
             self.assertTrue(self.icon_exists("https_other_domain_com.png"))
 
     def test_load_favicon_caches_icons(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
 
             favicon_file = favicon_loader.load_favicon("https://example.com")
@@ -125,7 +125,7 @@ class FaviconLoaderTestCase(TestCase):
             self.assertEqual(favicon_file, updated_favicon_file)
 
     def test_load_favicon_updates_stale_icon(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
             favicon_loader.load_favicon("https://example.com")
 
@@ -156,7 +156,7 @@ class FaviconLoaderTestCase(TestCase):
 
     @override_settings(LD_FAVICON_PROVIDER="https://custom.icons.com/?url={url}")
     def test_custom_provider_with_url_param(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
 
             favicon_loader.load_favicon("https://example.com/foo?bar=baz")
@@ -166,7 +166,7 @@ class FaviconLoaderTestCase(TestCase):
 
     @override_settings(LD_FAVICON_PROVIDER="https://custom.icons.com/?url={domain}")
     def test_custom_provider_with_domain_param(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response()
 
             favicon_loader.load_favicon("https://example.com/foo?bar=baz")
@@ -175,7 +175,7 @@ class FaviconLoaderTestCase(TestCase):
             )
 
     def test_guess_file_extension(self):
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response(content_type="image/png")
             favicon_loader.load_favicon("https://example.com")
 
@@ -183,7 +183,7 @@ class FaviconLoaderTestCase(TestCase):
 
         self.clear_favicon_folder()
 
-        with mock.patch("requests.get") as mock_get:
+        with mock.patch.object(http_client, "get") as mock_get:
             mock_get.return_value = self.create_mock_response(
                 content_type="image/x-icon"
             )

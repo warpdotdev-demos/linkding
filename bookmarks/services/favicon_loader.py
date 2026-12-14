@@ -6,8 +6,9 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-import requests
 from django.conf import settings
+
+from bookmarks.services import http_client
 
 max_file_age = 60 * 60 * 24  # 1 day
 
@@ -70,7 +71,7 @@ def load_favicon(url: str) -> str:
         # Load favicon from provider, save to file
         favicon_url = settings.LD_FAVICON_PROVIDER.format(**url_parameters)
         logger.debug(f"Loading favicon from: {favicon_url}")
-        with requests.get(favicon_url, stream=True) as response:
+        with http_client.get(favicon_url, stream=True) as response:
             content_type = response.headers["Content-Type"]
             file_extension = mimetypes.guess_extension(content_type)
             favicon_file = f"{favicon_name}{file_extension}"
